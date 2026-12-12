@@ -1,0 +1,2273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>AI 学习教练 · 本地 MVP 界面骨架</title>
+<style>
+/* ============================================================
+   0. 设计变量
+   为什么用 CSS 变量：整套界面的主色、圆角、阴影集中在 :root，
+   后续换主题或调整风格只改这里，不用满文件找颜色。
+   ============================================================ */
+:root {
+  --primary: #6d5ef0;
+  --primary-2: #9282ff;
+  --primary-soft: #efeafe;
+  --primary-dark: #5a4bd6;
+  --mint: #22c99b;
+  --mint-soft: #e2fbf1;
+  --pink: #e2607a;
+  --pink-soft: #ffe9ef;
+  --sky: #4aa3ff;
+  --sky-soft: #eaf4ff;
+  --ink: #23263a;
+  --muted: #7c8195;
+  --line: #f0eef8;
+  --radius: 18px;
+  --shadow: 0 12px 32px rgba(109, 94, 240, .09);
+}
+
+/* ============================================================
+   1. 基础样式与页面背景
+   背景用多层柔和的径向渐变拼出「淡紫 → 淡蓝 → 淡青」的插画感，
+   全部由 CSS 生成，不依赖任何外部图片，断网也能正常显示。
+   ============================================================ */
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  color: var(--ink);
+  font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 15px;
+  line-height: 1.55;
+  min-height: 100vh;
+  overflow-x: hidden;
+  background:
+    radial-gradient(760px 420px at 88% -6%, #e9e3ff 0%, transparent 60%),
+    radial-gradient(620px 380px at -8% 12%, #e2f0ff 0%, transparent 55%),
+    radial-gradient(720px 460px at 52% 108%, #e6fff5 0%, transparent 60%),
+    linear-gradient(180deg, #f8f6ff 0%, #f3f7ff 52%, #f0fbf6 100%);
+  background-attachment: fixed;
+}
+button { font-family: inherit; }
+
+/* ============================================================
+   2. 布局骨架（移动端优先）
+   手机：单列铺满 480px；电脑：左侧固定侧边栏 + 右侧内容区。
+   ============================================================ */
+.app { display: block; max-width: 480px; margin: 0 auto; min-height: 100vh; position: relative; }
+.sidebar { display: none; }
+.content { padding: 0 0 96px; }
+.page { display: none; }
+.page.active { display: block; animation: pageIn .28s ease both; }
+@keyframes pageIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.page-body { padding: 0 16px; }
+
+/* ============================================================
+   3. 工具类
+   ============================================================ */
+.muted { color: var(--muted); font-size: 12.5px; line-height: 1.7; }
+.only-mobile { display: block; }
+.only-desktop { display: none; }
+.side-only { display: none; }
+.chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 10px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 600; white-space: nowrap;
+  background: var(--primary-soft); color: var(--primary);
+}
+.chip.green { background: var(--mint-soft); color: #149e7c; }
+.chip.pink { background: var(--pink-soft); color: var(--pink); }
+.chip.blue { background: var(--sky-soft); color: #2f86e0; }
+.chip.gray { background: #f4f3fb; color: #8b90a4; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: none; border-radius: 12px; padding: 10px 18px;
+  font-size: 14px; font-weight: 700; cursor: pointer;
+  transition: transform .15s, filter .15s, box-shadow .15s;
+}
+.btn:active { transform: translateY(1px); }
+.btn:hover { filter: brightness(1.03); }
+.btn-primary { background: linear-gradient(135deg, var(--primary-2), var(--primary)); color: #fff; box-shadow: 0 10px 22px rgba(109, 94, 240, .3); }
+.btn-ghost { background: #f3f1ff; color: var(--primary); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.btn-pink { background: #ffe9ef; color: var(--pink); }
+.btn-green { background: #e2fbf1; color: #0f9d76; }
+.btn-blue { background: #e9f4ff; color: #2f86e0; }
+.btn-block { width: 100%; }
+.bar { height: 6px; border-radius: 999px; background: #f0eefb; overflow: hidden; flex: 1; }
+.bar > i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--primary-2), var(--primary)); }
+.bar.green > i { background: linear-gradient(90deg, #6ee7bf, #22c99b); }
+.bar.blue > i { background: linear-gradient(90deg, #8fc7ff, #4aa3ff); }
+
+/* ============================================================
+   4. 侧边栏（仅电脑显示）
+   ============================================================ */
+.brand { display: flex; align-items: center; gap: 10px; padding: 6px 6px 16px; }
+.brand-logo {
+  width: 42px; height: 42px; border-radius: 14px; flex: none;
+  display: flex; align-items: center; justify-content: center; font-size: 22px;
+  background: linear-gradient(135deg, var(--primary-2), var(--primary-dark));
+  box-shadow: 0 8px 18px rgba(123, 104, 242, .3);
+}
+.brand-name { font-weight: 800; font-size: 17px; letter-spacing: .2px; }
+.brand-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.snav { display: flex; flex-direction: column; gap: 4px; }
+.snav-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 11px 12px; border: none; background: transparent;
+  border-radius: 12px; font-size: 14.5px; color: #5d6278;
+  cursor: pointer; text-align: left; transition: background .18s, color .18s;
+}
+.snav-item svg { width: 20px; height: 20px; flex: none; }
+.snav-item:hover { background: #f4f1ff; color: var(--primary); }
+.snav-item.active {
+  background: linear-gradient(135deg, var(--primary-2), var(--primary));
+  color: #fff; box-shadow: 0 10px 22px rgba(109, 94, 240, .32);
+}
+.snav-item.active:hover { color: #fff; }
+.side-card {
+  margin-top: auto; border-radius: 18px; padding: 14px;
+  text-align: center; background: linear-gradient(160deg, #efe9ff, #e6f4ff);
+}
+.side-emoji { font-size: 34px; }
+.side-card p { margin: 6px 0 0; font-size: 12.5px; color: #6b6f88; line-height: 1.7; }
+.side-foot { margin-top: 10px; text-align: center; font-size: 10.5px; color: #a3a6b8; }
+
+/* ============================================================
+   5. 底部导航（仅手机显示）
+   固定在视口底部，用 env(safe-area-inset-bottom) 避开 iPhone 手势条，
+   这样最后一张卡片滚动时不会被导航遮住。
+   ============================================================ */
+.tabbar {
+  position: fixed; left: 50%; bottom: 0; transform: translateX(-50%);
+  width: 100%; max-width: 480px; display: flex; gap: 2px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  background: rgba(255, 255, 255, .94);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  border-radius: 22px 22px 0 0;
+  box-shadow: 0 -8px 28px rgba(88, 82, 160, .14);
+  z-index: 60;
+}
+.tab {
+  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 6px 0 4px; border: none; background: none; border-radius: 12px;
+  font-size: 11px; color: #8b8fa3; cursor: pointer; position: relative;
+}
+.tab svg { width: 22px; height: 22px; }
+.tab.active { color: var(--primary); font-weight: 700; }
+.tab.active::after {
+  content: ""; position: absolute; bottom: -2px; width: 18px; height: 3px;
+  border-radius: 3px; background: linear-gradient(90deg, var(--primary-2), var(--primary));
+}
+
+/* ============================================================
+   6. 页面头部（标题 / 日期 / 连续打卡 / 右侧胶囊按钮）
+   ============================================================ */
+.hero { padding: 22px 16px 6px; position: relative; }
+.hero-flex { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.hero-title { margin: 0; font-size: 27px; font-weight: 800; letter-spacing: .5px; line-height: 1.3; }
+.hero-sub { margin: 8px 0 0; font-size: 13px; color: #6f7488; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.hero-sub .ico { opacity: .85; }
+.hero-pills { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
+.pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  background: #fff; border-radius: 999px; padding: 8px 14px;
+  font-size: 12.5px; color: #5d6278; box-shadow: var(--shadow);
+  cursor: pointer; border: none; white-space: nowrap;
+}
+.pill:hover { color: var(--primary); }
+.hero-deco { position: absolute; right: 16px; top: -2px; font-size: 34px; opacity: .75; pointer-events: none; }
+.streak {
+  display: flex; align-items: center; gap: 10px; flex: none;
+  background: #fff; border-radius: 18px; padding: 8px 14px; box-shadow: var(--shadow);
+}
+.streak-ico {
+  width: 38px; height: 38px; border-radius: 50%; font-size: 19px;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #ffe9d8, #ffe0e4);
+}
+.streak-label { font-size: 11px; color: var(--muted); }
+.streak-num { font-size: 18px; font-weight: 800; color: #f0743a; line-height: 1.2; }
+.streak-num .unit { font-size: 11px; font-weight: 600; color: #a6a2b8; }
+
+/* ============================================================
+   7. 卡片与区块标题
+   ============================================================ */
+.card {
+  background: #fff; border-radius: var(--radius); padding: 16px;
+  border: 1px solid #fff; box-shadow: var(--shadow); margin-bottom: 14px;
+}
+.card:last-child { margin-bottom: 0; }
+.sec-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 20px 0 12px; }
+.sec-title { margin: 0; font-size: 18px; font-weight: 800; display: flex; align-items: center; gap: 8px; letter-spacing: .2px; }
+.sec-link { background: none; border: none; font-size: 12.5px; color: #9aa0b5; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.sec-link:hover { color: var(--primary); }
+
+/* ============================================================
+   8. 今日页：统计卡 / 任务卡 / AI 教练卡
+   统计卡手机端是渐变实心卡，电脑端用媒体查询换成白底卡片。
+   ============================================================ */
+.stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin: 16px 0 4px; }
+.stat-card { position: relative; border-radius: 16px; padding: 12px 12px 14px; color: #fff; overflow: hidden; }
+.stat-card.purple { background: linear-gradient(135deg, #b5a6ff, #7b68f2); }
+.stat-card.green { background: linear-gradient(135deg, #8fe9c8, #2fc99c); }
+.stat-card.blue { background: linear-gradient(135deg, #9ecbff, #5aa6f7); }
+.stat-title { font-size: 11.5px; display: flex; align-items: center; gap: 6px; opacity: .95; }
+.stat-ico {
+  width: 22px; height: 22px; border-radius: 8px; font-size: 12px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(255, 255, 255, .28);
+}
+.stat-value { font-size: 23px; font-weight: 800; margin: 8px 0 2px; line-height: 1.1; }
+.stat-value .unit { font-size: 11px; font-weight: 600; margin-left: 2px; opacity: .9; }
+.stat-note { font-size: 10.5px; opacity: .92; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat-card .bar { display: none; margin-top: 8px; background: rgba(255, 255, 255, .28); }
+.stat-card .bar > i { background: #fff; }
+.stat-card.hide-mobile { display: none; }
+
+.coach {
+  display: flex; gap: 12px; position: relative; overflow: hidden;
+  background: linear-gradient(135deg, #efe8ff, #e2f2ff);
+  border: 1px solid #fff; border-radius: 20px; padding: 16px;
+  box-shadow: var(--shadow); margin-bottom: 14px;
+}
+.coach::after {
+  content: ""; position: absolute; width: 120px; height: 120px; border-radius: 50%;
+  background: rgba(255, 255, 255, .35); right: -40px; top: -50px;
+}
+.coach-robot { font-size: 46px; line-height: 1; filter: drop-shadow(0 8px 14px rgba(124, 110, 255, .3)); }
+.coach-body { flex: 1; min-width: 0; position: relative; z-index: 1; }
+.coach-bubble {
+  position: relative; background: #fff; border-radius: 14px; padding: 10px 12px;
+  font-size: 12.5px; color: #4a4e68; line-height: 1.75;
+  box-shadow: 0 8px 20px rgba(109, 94, 240, .12); margin-bottom: 10px;
+}
+.coach-bubble::before {
+  content: ""; position: absolute; left: -6px; top: 14px;
+  width: 12px; height: 12px; background: #fff; transform: rotate(45deg); border-radius: 2px;
+}
+.coach .btn { width: 100%; }
+
+.task {
+  display: flex; gap: 12px; padding: 14px; position: relative;
+  border: 1px solid #f3f0fc; border-radius: 16px; margin-bottom: 10px;
+  background: linear-gradient(135deg, #fdfdff, #f9f8ff);
+}
+.task-ico {
+  width: 46px; height: 46px; border-radius: 14px; flex: none; font-size: 22px;
+  display: flex; align-items: center; justify-content: center;
+  background: #efeafe;
+}
+.task-ico.math { background: #efeafe; }
+.task-ico.en { background: #e6f8f0; }
+.task-ico.chem { background: #eaf4ff; }
+.task-main { flex: 1; min-width: 0; }
+.task-title { margin: 0 0 4px; font-size: 15px; font-weight: 700; }
+.task-sub { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
+.task-meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.task-time { font-size: 12px; color: #9aa0b5; display: inline-flex; align-items: center; gap: 4px; }
+.task-done {
+  width: 26px; height: 26px; border-radius: 50%; border: 2px solid #e3e0f5; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  color: transparent; font-size: 13px; background: #fff;
+}
+.task-done.on { background: linear-gradient(135deg, #5ee3b8, #22c99b); border-color: transparent; color: #fff; }
+.banner {
+  display: flex; align-items: center; gap: 10px; margin-top: 14px;
+  padding: 13px 14px; border-radius: 16px; font-size: 12.5px; line-height: 1.6;
+  background: linear-gradient(135deg, #eafcf5, #e7f3ff); color: #3d8f77;
+}
+.banner .emoji { font-size: 20px; }
+
+/* 通用小样式 */
+.btn-block { width: 100%; justify-content: center; }
+.center { text-align: center; }
+.rev-row { display: grid; gap: 14px; margin-bottom: 14px; }
+.rev-row .card { margin-bottom: 0; }
+
+/* ============================================================
+   15. 第二阶段新增：任务操作行 / 表单 / 空状态 / 存储异常提示
+   ============================================================ */
+.task-ops { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.op {
+  border: 1px solid #ece9f9; background: #fbfaff; border-radius: 10px;
+  padding: 6px 10px; font-size: 11.5px; color: #5d6278; cursor: pointer;
+  font-family: inherit; transition: background .15s;
+}
+.op:hover { background: #f1edff; }
+.op.done { background: linear-gradient(135deg, var(--primary-2), var(--primary)); color: #fff; border-color: transparent; }
+.op.danger { color: #d2506b; border-color: #fbe3e9; background: #fff6f8; }
+.task-overdue { background: #fff1f3 !important; color: #d2506b !important; }
+.task.is-done .task-title { color: #7c8195; }
+.task-empty {
+  text-align: center; color: #9aa0b5; font-size: 12.5px; line-height: 1.9;
+  padding: 26px 12px; background: #fff; border-radius: 18px; border: 1px dashed #e6e1f8;
+}
+.task-empty b { display: block; color: #5d6278; font-size: 13.5px; margin-bottom: 4px; }
+.task-note { font-size: 11.5px; color: #9aa0b5; margin: 6px 0 0; }
+
+.form-grid { display: grid; gap: 12px; margin-top: 6px; }
+.form-item { display: grid; gap: 6px; }
+.form-label { font-size: 12px; color: #6f7488; }
+.form-input, .form-select, .form-textarea {
+  width: 100%; box-sizing: border-box; border: 1px solid #ece9f9; border-radius: 12px;
+  padding: 10px 12px; font-size: 13.5px; color: #3f4459; background: #fbfaff;
+  font-family: inherit; outline: none;
+}
+.form-input:focus, .form-select:focus, .form-textarea:focus { border-color: #b7aef7; background: #fff; }
+.form-textarea { min-height: 64px; resize: vertical; }
+.form-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.form-error { color: #d2506b; font-size: 11.5px; min-height: 15px; margin: 0; }
+.modal-sm { width: min(540px, 100%); }
+.storage-alert {
+  margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; font-size: 12px;
+  line-height: 1.7; background: #fff1f3; color: #b03c58; border: 1px solid #fbe0e6;
+}
+/* 未解锁的徽章压暗，避免看起来像已经获得 */
+.badge.locked { opacity: .45; filter: grayscale(1); }
+
+/* 复习日历：按月网格显示每天到期的错题数 */
+.cal-nav {
+  width: 30px; height: 30px; border-radius: 10px; border: 1px solid #ece9f9;
+  background: #fbfaff; color: #5d6278; font-size: 15px; cursor: pointer; line-height: 1;
+}
+.cal-nav:hover { background: #f1edff; }
+.cal-head { text-align: center; font-size: 13px; font-weight: 700; color: #3f4459; margin: 4px 0 8px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+.cal-dow { font-size: 10.5px; color: #9aa0b5; padding: 2px 0 4px; }
+.cal-cell {
+  position: relative; height: 34px; border-radius: 10px; background: #f6f5ff;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; color: #5d6278;
+}
+.cal-cell.blank { background: transparent; }
+.cal-cell.past { color: #b8bdc9; }
+.cal-cell.has { background: #efeafe; color: #6d5ef0; font-weight: 700; }
+.cal-cell.today { outline: 2px solid #6d5ef0; outline-offset: -2px; font-weight: 700; color: #6d5ef0; }
+.cal-cell i {
+  position: absolute; top: 1px; right: 4px; font-size: 9px; font-style: normal;
+  color: #e2607a; font-weight: 700;
+}
+
+/* ============================================================
+   9. 计划页：目标进度 / 阶段时间轴 / 周看板 / AI 计划助手
+   ============================================================ */
+.goal-flex { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.ring {
+  width: 92px; height: 92px; border-radius: 50%; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  background: conic-gradient(#7b68f2 0 68%, #eeeafc 68% 100%);
+}
+.ring-inner {
+  width: 70px; height: 70px; border-radius: 50%; background: #fff;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  box-shadow: inset 0 0 0 1px #f3f0fd;
+}
+.ring-inner b { font-size: 19px; }
+.ring-inner span { font-size: 9.5px; color: var(--muted); }
+.goal-metrics { display: flex; gap: 18px; flex-wrap: wrap; flex: 1; min-width: 200px; }
+.gmetric { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #5d6278; }
+.gmetric b { font-size: 17px; color: var(--ink); }
+.gm-ico {
+  width: 34px; height: 34px; border-radius: 11px; font-size: 16px;
+  display: flex; align-items: center; justify-content: center; background: #f3f0ff;
+}
+.gm-label { display: block; font-size: 11px; color: #9aa0b5; }
+.goal-quote { margin-left: auto; font-size: 12.5px; color: #a08bff; line-height: 1.7; font-style: italic; }
+
+.phases { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.phase { border-radius: 16px; padding: 13px 14px; flex: 1; }
+.phase.p1 { background: linear-gradient(135deg, #f1ecff, #e9e2ff); }
+.phase.p2 { background: linear-gradient(135deg, #e7fbf3, #def7ee); }
+.phase.p3 { background: linear-gradient(135deg, #e8f3ff, #ddeeff); }
+.phase-head { display: flex; align-items: center; gap: 8px; }
+.phase-num {
+  width: 24px; height: 24px; border-radius: 8px; font-size: 12px; font-weight: 800; color: #6d5ef0;
+  display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, .8);
+}
+.phase-name { font-size: 14.5px; font-weight: 800; }
+.phase-date { font-size: 11px; color: #8b90a4; margin-left: auto; }
+.phase-desc { font-size: 12px; color: #6f7488; margin: 8px 0 6px; }
+.phase-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11.5px; color: #5d6278; }
+.phase-list li::before { content: "✓"; color: #22c99b; font-weight: 700; margin-right: 4px; }
+.phase-arrow { display: none; }
+
+.board { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 10px; }
+.col { border-radius: 16px; padding: 12px; background: linear-gradient(160deg, #f8f6ff, #f5f7ff); }
+.col.doing { background: linear-gradient(160deg, #f3f9ff, #f0f6ff); }
+.col.done { background: linear-gradient(160deg, #f2fcf7, #f0faf5); }
+.col-head { display: flex; align-items: center; justify-content: space-between; font-size: 13.5px; font-weight: 800; margin-bottom: 10px; }
+.col-count {
+  min-width: 20px; height: 20px; padding: 0 5px; border-radius: 7px; font-size: 11.5px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: #efeafe; color: #6d5ef0;
+}
+.board-card {
+  background: #fff; border-radius: 14px; padding: 11px 12px; margin-bottom: 10px;
+  border: 1px solid #fdfcff; box-shadow: 0 6px 16px rgba(109, 94, 240, .06);
+}
+.board-card:last-child { margin-bottom: 0; }
+.bc-top { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+.bc-ico {
+  width: 30px; height: 30px; border-radius: 10px; flex: none; font-size: 15px;
+  display: flex; align-items: center; justify-content: center; background: #f3f0ff;
+}
+.bc-title { font-size: 13px; font-weight: 700; line-height: 1.4; }
+.bc-sub { font-size: 11px; color: #9aa0b5; }
+.bc-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 11px; color: #9aa0b5; }
+.stars { color: #ffb648; letter-spacing: 1px; font-size: 11px; }
+
+.assistant { background: linear-gradient(150deg, #f6f2ff, #eef8ff); }
+.asst-head { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 800; margin-bottom: 6px; }
+.op-row {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  border: none; border-radius: 14px; padding: 11px 12px; margin-top: 10px;
+  color: #fff; cursor: pointer; text-align: left;
+}
+.op-row.purple { background: linear-gradient(135deg, var(--primary-2), var(--primary-dark)); }
+.op-row.blue { background: linear-gradient(135deg, #7cb8ff, #4a92f0); }
+.op-row.green { background: linear-gradient(135deg, #57dcb4, #22b489); }
+.op-ico {
+  width: 32px; height: 32px; border-radius: 10px; flex: none; font-size: 15px;
+  display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, .22);
+}
+.op-row b { display: block; font-size: 13.5px; }
+.op-row small { display: block; font-size: 11px; opacity: .9; margin-top: 1px; }
+.tip {
+  position: relative; margin-top: 8px; padding: 9px 12px 9px 24px;
+  border-radius: 12px; font-size: 12px; line-height: 1.65;
+  color: #5d6278; background: #f8f6ff;
+}
+.tip::before {
+  content: "“"; position: absolute; left: 8px; top: 0;
+  font-size: 20px; color: #b7aef7; font-family: Georgia, serif;
+}
+
+/* ============================================================
+   10. 错题页：手机版（复习卡片）与电脑版（错题本列表）分开写，
+       因为两张设计图的布局差别太大，用媒体查询硬塞会互相打架。
+   ============================================================ */
+.due-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
+.due-card {
+  border-radius: 18px; padding: 14px; position: relative; overflow: hidden;
+  background: linear-gradient(135deg, #f0e9ff, #e8e1ff);
+  border: 1px solid #fff; box-shadow: var(--shadow);
+}
+.due-title { font-size: 12.5px; font-weight: 700; color: #5d46c9; display: flex; align-items: center; gap: 6px; }
+.due-num { font-size: 30px; font-weight: 800; color: #4a3bb0; margin: 8px 0 2px; }
+.due-num small { font-size: 12px; font-weight: 600; margin-left: 2px; color: #6d5fbf; }
+.due-note { font-size: 11px; color: #8a7fd1; }
+.prog-card {
+  display: flex; align-items: center; gap: 10px; border-radius: 18px; padding: 12px;
+  background: linear-gradient(135deg, #e9fbf4, #e0f7ee);
+  border: 1px solid #fff; box-shadow: var(--shadow);
+}
+.mini-ring {
+  width: 64px; height: 64px; border-radius: 50%; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  background: conic-gradient(#22c99b 0 60%, #d8f5ea 60% 100%);
+}
+.mini-ring-inner {
+  width: 48px; height: 48px; border-radius: 50%; background: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; color: #12876a;
+}
+.prog-main b { display: block; font-size: 20px; color: #0f8f70; }
+.prog-main span { font-size: 11px; color: #6aae99; }
+.filters { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 6px; -webkit-overflow-scrolling: touch; }
+.fchip {
+  flex: none; border: none; border-radius: 999px; padding: 8px 15px;
+  font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit;
+  background: #fff; color: #7c8195; box-shadow: 0 6px 16px rgba(109, 94, 240, .06);
+}
+.fchip.active { background: linear-gradient(135deg, var(--primary-2), var(--primary)); color: #fff; box-shadow: 0 10px 22px rgba(109, 94, 240, .28); }
+.mistake {
+  background: #fff; border-radius: 20px; padding: 16px; margin-top: 12px;
+  border: 1px solid #fff; box-shadow: var(--shadow);
+}
+.m-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.m-tags { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.m-q { margin: 0 0 12px; font-size: 14.5px; font-weight: 700; line-height: 1.7; }
+.panel-row { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.panel { border-radius: 14px; padding: 11px 12px; font-size: 12px; line-height: 1.75; }
+.panel.bad { background: #fff1f3; color: #b55a6d; }
+.panel.good { background: #edfbf4; color: #2a8a6a; }
+.panel-title { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 12.5px; margin-bottom: 5px; }
+.kp-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
+.kp { background: #f1f4ff; color: #5a6bd6; border-radius: 999px; padding: 4px 10px; font-size: 11.5px; }
+.m-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 11.5px; color: #9aa0b5; margin: 10px 0; }
+.m-mastery { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 160px; }
+.m-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.m-actions .btn { flex-direction: column; gap: 4px; padding: 11px 6px; font-size: 13px; border-radius: 14px; }
+.m-actions .btn i { font-style: normal; font-size: 11px; opacity: .85; }
+.tip-card {
+  display: flex; gap: 12px; align-items: flex-start; margin-top: 14px;
+  padding: 14px; border-radius: 18px; border: 1px solid #fff; box-shadow: var(--shadow);
+  background: linear-gradient(135deg, #fff9ec, #fff4d9);
+}
+
+/* 电脑版错题本 */
+.stat4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 16px; }
+.stat4-card { border-radius: 16px; padding: 14px 16px; color: #fff; position: relative; overflow: hidden; }
+.stat4-card.purple { background: linear-gradient(135deg, #b5a6ff, #7b68f2); }
+.stat4-card.green { background: linear-gradient(135deg, #8fe9c8, #2fc99c); }
+.stat4-card.blue { background: linear-gradient(135deg, #9ecbff, #5aa6f7); }
+.stat4-card.pink { background: linear-gradient(135deg, #ffb3c1, #f27b95); }
+.stat4-title { font-size: 12px; display: flex; align-items: center; gap: 6px; opacity: .95; }
+.stat4-value { font-size: 26px; font-weight: 800; margin: 8px 0 2px; line-height: 1.1; }
+.stat4-value small { font-size: 11px; font-weight: 600; }
+.stat4-note { font-size: 11px; opacity: .92; }
+.toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+.subject-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.schip {
+  border: none; border-radius: 999px; padding: 6px 12px; font-size: 12px;
+  cursor: pointer; font-family: inherit; background: #fff; color: #7c8195;
+  box-shadow: 0 4px 12px rgba(109, 94, 240, .05);
+}
+.schip.active { background: linear-gradient(135deg, var(--primary-2), var(--primary)); color: #fff; }
+.schip.plain { background: transparent; box-shadow: none; border: 1px dashed #ddd8f3; }
+.rv-item {
+  background: #fff; border-radius: 18px; padding: 16px 18px; margin-bottom: 14px;
+  border: 1px solid #fff; box-shadow: var(--shadow);
+}
+.rv-head { display: flex; gap: 10px; align-items: flex-start; }
+.rv-num {
+  width: 26px; height: 26px; border-radius: 50%; flex: none; margin-top: 2px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12.5px; font-weight: 700; color: #fff;
+  background: linear-gradient(135deg, var(--primary-2), var(--primary-dark));
+}
+.rv-q { margin: 0; font-size: 14.5px; font-weight: 700; line-height: 1.7; }
+.rv-sub { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 10px; padding-left: 36px; }
+.rv-panels { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.rv-foot {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  font-size: 12px; color: #9aa0b5; border-top: 1px dashed #f1eefb; padding-top: 12px;
+}
+.rv-mastery { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 200px; }
+.btn-review {
+  margin-left: auto; border: none; border-radius: 999px; padding: 8px 18px;
+  font-size: 12.5px; font-weight: 700; color: #fff; cursor: pointer;
+  background: linear-gradient(135deg, var(--primary-2), var(--primary-dark));
+}
+/* 桌面错题卡里的「再想想」用粉色区分，提示这是一次复习动作而不是完成动作 */
+.btn-review.pink { background: linear-gradient(135deg, #f49ab0, #e2607a); }
+.btn-review.green { background: linear-gradient(135deg, #3fd9b0, #1fbf96); }
+
+.due-row { display: flex; gap: 10px; align-items: flex-start; padding: 11px 0; border-bottom: 1px dashed #f1eefb; }
+.due-row:last-child { border-bottom: none; }
+.due-subj {
+  width: 34px; height: 34px; border-radius: 10px; flex: none; font-size: 15px;
+  display: flex; align-items: center; justify-content: center; background: #f3f0ff;
+}
+.due-main { flex: 1; min-width: 0; }
+.due-main b {
+  display: block; font-size: 12.5px; font-weight: 600; color: #3f4459;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.due-main span { font-size: 10.5px; color: #9aa0b5; }
+.eh { padding-left: 4px; }
+.eh-row { position: relative; padding: 0 0 14px 22px; font-size: 12px; color: #6f7488; }
+.eh-row::before {
+  content: ""; position: absolute; left: 5px; top: 5px; width: 8px; height: 8px;
+  border-radius: 50%; background: #fff; border: 2px solid #b7aef7;
+}
+.eh-row::after {
+  content: ""; position: absolute; left: 9px; top: 16px; bottom: 0;
+  width: 1px; background: #ece7fb;
+}
+.eh-row:last-child::after { display: none; }
+.eh-day { font-weight: 800; color: #3f4459; margin-right: 6px; }
+.cta-full { width: 100%; margin-top: 10px; }
+
+/* ============================================================
+   11. 复盘页：环形图 / 柱状图 / 折线图 / 四象限建议 / 复盘记录
+   ============================================================ */
+.donut {
+  width: 112px; height: 112px; border-radius: 50%; flex: none; position: relative;
+  background: conic-gradient(#7b68f2 0 78%, #b7adf5 78% 93%, #e9e6fa 93% 100%);
+}
+.donut::after { content: ""; position: absolute; inset: 16px; border-radius: 50%; background: #fff; }
+.donut-center {
+  position: absolute; inset: 0; z-index: 1; display: flex;
+  flex-direction: column; align-items: center; justify-content: center;
+}
+.donut-center b { font-size: 22px; }
+.donut-center span { font-size: 10px; color: var(--muted); }
+.donut.diff { background: conic-gradient(#5ee3b8 0 32%, #7ec2ff 32% 80%, #b3a8ff 80% 98%, #ffb0bd 98% 100%); }
+.donut-wrap { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.legend { display: flex; flex-direction: column; gap: 8px; font-size: 12px; color: #6f7488; }
+.legend-row { display: flex; align-items: center; gap: 8px; }
+.legend-row b { margin-left: auto; color: #3f4459; }
+.ldot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.bars { display: flex; align-items: flex-end; gap: 10px; height: 150px; padding: 18px 4px 0; }
+.bar-col { flex: 1; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; }
+.bar-val { font-size: 10.5px; font-weight: 700; color: #7c8195; }
+.bar-fill { width: 56%; min-height: 6px; border-radius: 8px 8px 6px 6px; background: linear-gradient(180deg, #c3b8ff, #7b68f2); }
+.bar-col:nth-child(odd) .bar-fill { background: linear-gradient(180deg, #b9c9ff, #7ea6f2); }
+.bar-label { font-size: 10.5px; color: #9aa0b5; }
+.line-card svg { width: 100%; height: auto; display: block; }
+.ai-grid { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 12px; }
+.ai-block { border-radius: 14px; padding: 12px 14px; font-size: 12px; line-height: 1.7; }
+.ai-block.good { background: #f0fbf5; color: #2a7d61; }
+.ai-block.warn { background: #fff7ec; color: #a8762a; }
+.ai-block.suggest { background: #f1f6ff; color: #41618f; }
+.ai-block.love { background: #fdf1ff; color: #8a5b97; }
+.ai-block h4 { margin: 0 0 6px; font-size: 12.5px; display: flex; align-items: center; gap: 6px; }
+.ai-block ul { margin: 0; padding-left: 16px; }
+.diff-flex { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+.rec-line { display: flex; margin-top: 16px; overflow-x: auto; padding-bottom: 6px; }
+.rec-item { flex: 1; min-width: 150px; position: relative; padding: 18px 8px 0; }
+.rec-item::before {
+  content: ""; position: absolute; top: 5px; left: 0; right: 0; height: 1px; background: #ece7fb;
+}
+.rec-dot {
+  position: absolute; top: 1px; left: 50%; transform: translateX(-50%);
+  width: 9px; height: 9px; border-radius: 50%; background: #b7aef7;
+  border: 2px solid #fff; box-shadow: 0 0 0 2px #ece7fb;
+}
+.rec-card { background: #fff; border: 1px solid #f3f0fb; border-radius: 14px; padding: 10px 12px; text-align: center; font-size: 11px; color: #7c8195; }
+.rec-card b { display: block; font-size: 12px; color: #3f4459; margin-bottom: 2px; }
+
+/* ============================================================
+   12. 我的页：学习档案 / 考研目标 / 指标卡 / 成就徽章 / 时间线
+   ============================================================ */
+.profile {
+  display: flex; gap: 16px; align-items: center; position: relative; overflow: hidden;
+  background: linear-gradient(135deg, #f4eeff, #e8f2ff 55%, #e9fbf3);
+  border: 1px solid #fff; border-radius: 20px; padding: 18px;
+  box-shadow: var(--shadow); margin-bottom: 14px;
+}
+.avatar {
+  width: 70px; height: 70px; border-radius: 50%; flex: none; background: #fff;
+  display: flex; align-items: center; justify-content: center; font-size: 36px;
+  box-shadow: 0 8px 20px rgba(109, 94, 240, .16);
+}
+.p-name { margin: 0; font-size: 19px; font-weight: 800; }
+.p-sub { margin: 4px 0 0; font-size: 12px; color: #6f7488; }
+.p-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.metric {
+  background: #fff; border-radius: 16px; padding: 13px 14px;
+  border: 1px solid #fff; box-shadow: var(--shadow);
+}
+.metric-title { font-size: 12px; color: #8b90a4; display: flex; align-items: center; gap: 6px; }
+.metric-value { font-size: 17px; font-weight: 800; margin: 6px 0 2px; }
+.metric-note { font-size: 11px; color: #9aa0b5; margin-bottom: 6px; }
+.badges { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 10px; }
+.badge { text-align: center; font-size: 11px; color: #7c8195; }
+.badge-ico {
+  width: 46px; height: 46px; border-radius: 50%; margin: 0 auto 6px; font-size: 21px;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #efe9ff, #e2f4ff);
+}
+.badge b { display: block; font-size: 11.5px; color: #3f4459; }
+.badge small { font-size: 9.5px; color: #b0b4c4; }
+.tl { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; }
+.tl-item { position: relative; padding: 0 0 14px 20px; font-size: 12px; color: #6f7488; line-height: 1.6; }
+.tl-item::before {
+  content: ""; position: absolute; left: 4px; top: 5px; width: 8px; height: 8px;
+  border-radius: 50%; background: #b7aef7; border: 2px solid #fff; box-shadow: 0 0 0 2px #ece7fb;
+}
+.tl-item::after { content: ""; position: absolute; left: 7.5px; top: 16px; bottom: 0; width: 1px; background: #ece7fb; }
+.tl-item:last-child::after { display: none; }
+.tl-date { color: #3f4459; font-weight: 700; margin-right: 8px; }
+.tl-text b { color: #3f4459; font-weight: 700; }
+.pl-item { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px dashed #f1eefb; font-size: 12.5px; }
+.pl-item:last-child { border-bottom: none; }
+.pl-ok {
+  width: 20px; height: 20px; border-radius: 50%; flex: none; font-size: 11px;
+  display: flex; align-items: center; justify-content: center;
+  background: #f4f3fb; color: #c4c8d8;
+}
+.pl-ok.on { background: linear-gradient(135deg, #5ee3b8, #22c99b); color: #fff; }
+.pl-time { margin-left: auto; color: #9aa0b5; font-size: 11px; }
+.kaoyan-card {
+  border-radius: 20px; padding: 18px; border: 1px solid #fff; box-shadow: var(--shadow);
+  background: linear-gradient(150deg, #f6f1ff, #eef7ff); margin-bottom: 14px;
+}
+.ky-year { font-size: 34px; font-weight: 800; line-height: 1.1; color: #2b2f48; margin: 6px 0 0; }
+.ky-label { font-size: 11px; color: #9aa0b5; }
+.ky-subject {
+  display: inline-flex; padding: 3px 10px; border-radius: 999px; margin: 4px 4px 0 0;
+  background: #fff; color: #6d5ef0; font-size: 11.5px; box-shadow: 0 4px 10px rgba(109, 94, 240, .08);
+}
+
+/* ============================================================
+   13. 设置页：AI 能力卡 / 数据管理行 / 开关 / 偏好
+   ============================================================ */
+.aiability {
+  display: flex; gap: 16px; align-items: center; flex-wrap: wrap;
+  border-radius: 20px; padding: 18px; border: 1px solid #fff; box-shadow: var(--shadow);
+  background: linear-gradient(135deg, #f4eeff, #e8f3ff); margin-bottom: 14px;
+}
+.aiability-main { display: flex; gap: 12px; align-items: center; flex: 1; min-width: 220px; }
+.aiab-ico {
+  width: 52px; height: 52px; border-radius: 16px; flex: none; font-size: 26px;
+  display: flex; align-items: center; justify-content: center;
+  background: #fff; box-shadow: 0 8px 18px rgba(109, 94, 240, .14);
+}
+.aiab-title { margin: 0; font-size: 17px; font-weight: 800; }
+.mode-card { background: #fff; border-radius: 14px; padding: 10px 14px; min-width: 180px; box-shadow: 0 6px 16px rgba(109, 94, 240, .08); }
+.mode-label { font-size: 10.5px; color: #9aa0b5; }
+.mode-name { font-size: 14px; font-weight: 800; margin: 2px 0; }
+.mode-desc { font-size: 11px; color: #9aa0b5; line-height: 1.6; }
+.aiab-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.row-list { margin-top: 6px; }
+.row {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 12px 4px; border: none; border-bottom: 1px solid #f5f3fc;
+  background: none; text-align: left; cursor: pointer;
+}
+.row:last-child { border-bottom: none; }
+.row-ico {
+  width: 34px; height: 34px; border-radius: 11px; flex: none; font-size: 15px;
+  display: flex; align-items: center; justify-content: center; background: #f3f0ff;
+}
+.row-ico.green { background: var(--mint-soft); }
+.row-ico.pink { background: var(--pink-soft); }
+.row-ico.blue { background: var(--sky-soft); }
+.row-main { flex: 1; min-width: 0; }
+.row-title { font-size: 13.5px; font-weight: 600; color: #3f4459; }
+.row-sub { font-size: 11px; color: #9aa0b5; margin-top: 1px; }
+.row-arrow { color: #c2c6d6; font-size: 18px; flex: none; }
+.switch {
+  width: 42px; height: 24px; border-radius: 999px; flex: none;
+  position: relative; background: #e4e0f6; transition: background .2s;
+}
+.switch::after {
+  content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%;
+  background: #fff; top: 3px; left: 3px; box-shadow: 0 2px 6px rgba(0, 0, 0, .15); transition: left .2s;
+}
+.switch.on { background: linear-gradient(135deg, var(--primary-2), var(--primary)); }
+.switch.on::after { left: 21px; }
+.pref-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 11px 4px; border-bottom: 1px solid #f5f3fc; font-size: 12.5px;
+}
+.pref-row:last-child { border-bottom: none; }
+.pref-label { display: flex; align-items: center; gap: 8px; color: #3f4459; font-size: 13px; }
+.swatches { display: flex; gap: 8px; }
+.swatch { width: 24px; height: 24px; border-radius: 50%; border: none; cursor: pointer; padding: 0; }
+.swatch.active { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #c9c0ff; }
+.pref-select {
+  border: 1px solid #ece9f9; border-radius: 10px; padding: 6px 8px;
+  font-size: 12px; color: #3f4459; background: #fbfaff; outline: none;
+}
+.search-box {
+  display: flex; align-items: center; gap: 8px; min-width: 220px;
+  background: #fff; border-radius: 999px; padding: 9px 16px;
+  font-size: 12.5px; color: #a3a8bb; box-shadow: var(--shadow);
+}
+.search-box input { flex: 1; border: none; outline: none; background: none; font-size: 12.5px; color: #3f4459; }
+
+/* ============================================================
+   14. 粘贴 AI 任务弹窗
+   ============================================================ */
+.modal-mask {
+  position: fixed; inset: 0; z-index: 100;
+  display: none; align-items: flex-start; justify-content: center;
+  padding: 28px 16px; overflow: auto;
+  background: rgba(48, 50, 72, .38);
+  -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px);
+}
+.modal-mask.show { display: flex; }
+.modal {
+  width: min(1080px, 100%); border-radius: 24px; padding: 22px 26px;
+  border: 1px solid rgba(255, 255, 255, .8);
+  background: linear-gradient(140deg, #faf8ff, #f0f7ff);
+  box-shadow: 0 30px 80px rgba(40, 35, 90, .28);
+}
+.modal-head { position: relative; text-align: center; margin-bottom: 18px; }
+.modal-title { margin: 0; font-size: 21px; font-weight: 800; }
+.modal-sub { margin: 8px 0 0; font-size: 12.5px; color: #8b90a4; }
+.modal-close {
+  position: absolute; right: 0; top: 0; width: 36px; height: 36px;
+  border-radius: 50%; border: none; background: #fff; color: #8b90a4;
+  font-size: 16px; cursor: pointer; box-shadow: var(--shadow);
+}
+.modal-grid { display: grid; grid-template-columns: 1fr; gap: 18px; }
+.paste-panel { background: #fff; border-radius: 18px; padding: 14px; box-shadow: var(--shadow); }
+.panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; margin-bottom: 10px; }
+.panel-head small { font-weight: 400; font-size: 11px; color: #a3a8bb; }
+.paste-area {
+  width: 100%; min-height: 190px; padding: 12px; resize: vertical; outline: none;
+  border: 1px solid #efeafb; border-radius: 14px; background: #fbfaff;
+  font-family: ui-monospace, Consolas, "Courier New", monospace;
+  font-size: 12px; line-height: 1.7; color: #4a4e68;
+}
+.paste-area:focus { border-color: #c9bfff; }
+.paste-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 10px 0; font-size: 11px; color: #a3a8bb; }
+.modal-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.parsed { background: #fff; border-radius: 18px; padding: 14px; box-shadow: var(--shadow); }
+.parsed-head { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: #149e7c; margin-bottom: 12px; }
+.parsed-head span { margin-left: auto; font-size: 11px; color: #a3a8bb; font-weight: 400; }
+.ptask { display: flex; gap: 10px; align-items: center; border-radius: 14px; padding: 11px 12px; margin-bottom: 10px; }
+.ptask:last-child { margin-bottom: 0; }
+.ptask.purple { background: linear-gradient(135deg, #f6f2ff, #efe9ff); }
+.ptask.green { background: linear-gradient(135deg, #f0fcf7, #e6faf2); }
+.ptask.blue { background: linear-gradient(135deg, #f1f8ff, #e7f3ff); }
+.ptask-ico {
+  width: 38px; height: 38px; border-radius: 12px; flex: none; font-size: 18px;
+  display: flex; align-items: center; justify-content: center; background: #fff;
+}
+.ptask-main { flex: 1; min-width: 0; }
+.ptask-title { font-size: 13px; font-weight: 700; }
+.ptask-sub { font-size: 11px; color: #8b90a4; margin-top: 2px; }
+.ptask-side { flex: none; text-align: right; font-size: 11px; color: #6f7488; }
+.feedback-row { display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 16px; }
+.fb-card { background: #fff; border-radius: 18px; padding: 14px; box-shadow: var(--shadow); }
+.fb-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.fb-chip {
+  border: none; border-radius: 999px; padding: 6px 11px; font-size: 11.5px;
+  background: #f3f0ff; color: #6d5ef0; cursor: pointer; font-family: inherit;
+}
+.copy-card {
+  display: flex; align-items: center; gap: 12px; border-radius: 18px; padding: 14px;
+  background: linear-gradient(135deg, #f3efff, #e9f3ff); box-shadow: var(--shadow);
+}
+.modal-tip { text-align: center; font-size: 11.5px; color: #a3a8bb; margin-top: 14px; }
+
+/* ============================================================
+   15. 提示条 / 示例说明 / 无障碍隐藏
+   ============================================================ */
+.hint {
+  position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom));
+  transform: translateX(-50%) translateY(10px);
+  max-width: min(86vw, 520px); padding: 11px 16px; border-radius: 14px;
+  background: rgba(38, 42, 64, .92); color: #fff; font-size: 12.5px; line-height: 1.6;
+  text-align: center; opacity: 0; pointer-events: none; z-index: 120;
+  transition: opacity .22s, transform .22s;
+}
+.hint.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.demo-note { margin: 18px 16px 0; text-align: center; font-size: 10.5px; color: #a9adbd; line-height: 1.6; }
+/* 剪贴板桥接：手机竖排，电脑横排 */
+.bridge-row { display: flex; flex-direction: column; align-items: stretch; gap: 8px; background: #fff; border-radius: 18px; padding: 12px 14px; box-shadow: var(--shadow); margin-bottom: 14px; }
+.bridge-row .btn { width: 100%; white-space: nowrap; }
+.bridge-row p { margin: 0; font-size: 12px; line-height: 1.6; color: #7c8195; }
+.parse-msg { font-size: 12.5px; color: #8a5a5a; background: #fdf3f3; border-radius: 12px; padding: 10px 12px; margin: 0 0 4px; line-height: 1.7; word-break: break-all; }
+
+/* ============================================================
+   16. 电脑端（≥768px）
+   为什么是 768px：覆盖平板横屏与电脑窗口；窄于它的窗口保持手机版，
+   这样手机验收标准不会被电脑样式影响。
+   ============================================================ */
+@media (min-width: 768px) {
+  .app { display: flex; align-items: flex-start; gap: 18px; max-width: 1420px; margin: 0 auto; padding: 18px; }
+  .sidebar {
+    display: flex; flex-direction: column; width: 216px; flex: none;
+    position: sticky; top: 18px; height: calc(100vh - 36px); padding: 18px 14px;
+    border-radius: 22px; border: 1px solid #fff; box-shadow: var(--shadow);
+    background: rgba(255, 255, 255, .72);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    overflow: auto;
+  }
+  .content { flex: 1; min-width: 0; padding: 0 4px 30px; }
+  .tabbar { display: none; }
+  .page-body { padding: 0; }
+  .hero { padding: 6px 0 18px; }
+  .hero-title { font-size: 32px; }
+  .hero-sub { font-size: 14px; }
+  .card { margin-bottom: 0; padding: 18px 20px; }
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) 336px; gap: 18px; align-items: start; }
+  .split-main, .split-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .only-mobile { display: none !important; }
+  .only-desktop { display: block; }
+
+  /* 今日统计卡在电脑上换白底风格 */
+  .stat-grid { grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 0 0 18px; }
+  .stat-card { background: #fff; color: var(--ink); border: 1px solid #f4f2fb; box-shadow: var(--shadow); padding: 16px 16px 14px; }
+  .stat-card .stat-title { color: #7c8195; font-size: 13px; opacity: 1; }
+  .stat-card .stat-ico { width: 30px; height: 30px; border-radius: 10px; font-size: 15px; background: var(--primary-soft); color: var(--primary); }
+  .stat-card.green .stat-ico { background: var(--mint-soft); color: var(--mint); }
+  .stat-card.blue .stat-ico { background: var(--sky-soft); color: var(--sky); }
+  .stat-card .stat-value { color: var(--ink); font-size: 28px; margin: 10px 0 4px; }
+  .stat-card .stat-value .unit { color: var(--muted); font-size: 12px; }
+  .stat-card .stat-note { color: #8b90a4; font-size: 12px; white-space: normal; opacity: 1; }
+  .stat-card .bar { display: block; background: #f0eefb; }
+  .stat-card .bar > i { background: linear-gradient(90deg, var(--primary-2), var(--primary)); }
+  .stat-card.green .bar > i { background: linear-gradient(90deg, #6ee7bf, #22c99b); }
+  .stat-card.blue .bar > i { background: linear-gradient(90deg, #8fc7ff, #4aa3ff); }
+  .stat-card.hide-mobile { display: flex; flex-direction: column; }
+
+  /* 今日页任务行显示时间与进度 */
+  .task { padding: 16px 18px; align-items: center; }
+  .task-extra { display: flex; align-items: center; gap: 14px; margin-left: auto; }
+  .task-extra .bar { width: 90px; flex: none; }
+
+  /* 计划页 */
+  .phases { flex-direction: row; align-items: stretch; }
+  .phase-arrow { display: flex; align-items: center; color: #c8c2e8; font-size: 18px; }
+  .goal-quote { display: block; }
+  .board { grid-template-columns: repeat(3, 1fr); }
+
+  /* 错题页电脑版 */
+  .stat4 { display: grid; grid-template-columns: repeat(4, 1fr); }
+  .rv-panels { grid-template-columns: 1fr 1fr; }
+  .panel-row { grid-template-columns: 1fr 1fr; }
+
+  /* 复盘页 */
+  .ai-grid { grid-template-columns: 1fr 1fr; }
+
+  /* 我的页 */
+  .metric-grid { grid-template-columns: repeat(4, 1fr); }
+  .bridge-row { flex-direction: row; align-items: center; gap: 12px; }
+  .bridge-row .btn { width: auto; }
+  .badges { grid-template-columns: repeat(4, 1fr); }
+
+  /* 弹窗 */
+  .modal-grid { grid-template-columns: 1fr 1fr; }
+  .feedback-row { grid-template-columns: 1.6fr 1fr; }
+  .paste-area { min-height: 300px; }
+  .hint { bottom: 28px; }
+  .demo-note { margin: 22px 0 0; }
+
+  /* 电脑端才出现的搜索框：手机放不下 */
+  .search-box { display: flex; }
+  .search-box.mobile-hidden { display: none; }
+
+  /* 今日页右侧栏：只给电脑用，所以单独用 side-only 控制显示方式（flex） */
+  .side-only { display: flex; flex-direction: column; gap: 16px; }
+  .rev-row { grid-template-columns: 1fr .8fr 1.3fr; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ==================== 侧边栏（仅电脑） ==================== -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">📖</div>
+      <div>
+        <div class="brand-name">AI 学习教练</div>
+        <div class="brand-sub">你的专属学习伙伴</div>
+      </div>
+    </div>
+    <nav class="snav" aria-label="主导航">
+      <button type="button" class="snav-item active" data-nav="today">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+        今日
+      </button>
+      <button type="button" class="snav-item" data-nav="plan">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+        计划
+      </button>
+      <button type="button" class="snav-item" data-nav="mistake">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z"/><path d="M8 7h8M8 11h6"/></svg>
+        错题
+      </button>
+      <button type="button" class="snav-item" data-nav="review">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+        复盘
+      </button>
+      <button type="button" class="snav-item" data-nav="mine">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+        我的
+      </button>
+      <button type="button" class="snav-item" data-nav="settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/></svg>
+        设置
+      </button>
+    </nav>
+    <div class="side-card">
+      <div class="side-emoji">🤖</div>
+      <p>让学习更聪明<br />每一天都在进步</p>
+    </div>
+    <div class="side-foot">本地存储 · 数据只在这台设备</div>
+  </aside>
+
+  <!-- ==================== 主内容区 ==================== -->
+  <main class="content">
+
+    <!-- 页面 1：今日 -->
+    <section class="page active" id="page-today" aria-label="今日">
+      <header class="hero">
+        <div class="hero-flex">
+          <div>
+            <h1 class="hero-title">今天也稳稳前进</h1>
+            <p class="hero-sub"><span class="ico">📅</span><span data-today>今天</span></p>
+          </div>
+          <div class="streak">
+            <span class="streak-ico">🔥</span>
+            <div>
+              <div class="streak-label">连续打卡</div>
+              <div class="streak-num" id="streak-num">0 <span class="unit">天</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="hero-deco only-mobile">🦋</div>
+      </header>
+
+      <div class="page-body">
+        <!-- 今日统计：手机是渐变卡片，电脑自动换白底卡片（媒体查询控制） -->
+        <div class="stat-grid">
+          <div class="stat-card purple">
+            <div class="stat-title"><span class="stat-ico">✅</span>今日任务</div>
+            <div class="stat-value" id="stat-tasks">0<span class="unit">/0</span></div>
+            <div class="stat-note" id="stat-note-tasks">保持专注，继续加油！</div>
+            <div class="bar"><i id="bar-tasks" style="width: 0%"></i></div>
+          </div>
+          <div class="stat-card green">
+            <div class="stat-title"><span class="stat-ico">⏱</span>学习时长</div>
+            <div class="stat-value" id="stat-minutes">0.0<span class="unit">小时</span></div>
+            <div class="stat-note" id="stat-note-minutes">按打卡的实际时长累计</div>
+            <div class="bar green"><i id="bar-minutes" style="width: 0%"></i></div>
+          </div>
+          <div class="stat-card blue">
+            <div class="stat-title"><span class="stat-ico">📖</span>错题复习</div>
+            <div class="stat-value" id="stat-mistakes">0<span class="unit">题</span></div>
+            <div class="stat-note" id="stat-note-mistakes">错题本将在第三阶段接入</div>
+            <div class="bar blue"><i id="bar-mistakes" style="width: 0%"></i></div>
+          </div>
+          <div class="stat-card hide-mobile">
+            <div class="stat-title"><span class="stat-ico">📊</span>周完成率</div>
+            <div class="stat-value" id="stat-week">0<span class="unit">%</span></div>
+            <div class="stat-note" id="stat-note-week">本周任务完成率</div>
+            <div class="bar"><i id="bar-week" style="width: 0%"></i></div>
+          </div>
+        </div>
+
+        <!-- 剪贴板桥接入口：不联网、不存 Key，靠复制粘贴与 AI 工具协作 -->
+        <div class="bridge-row">
+          <button type="button" class="btn btn-primary" id="btn-copy-feedback">📤 复制学习反馈文本</button>
+          <p class="muted">把学习进度复制给任意 AI 对话工具，让它生成明天的新任务；再把 AI 的回复用「📋 粘贴导入」带回来。</p>
+        </div>
+
+        <div class="split">
+          <div class="split-main">
+            <!-- 手机端的 AI 教练卡；电脑端的同款卡在右侧栏 -->
+            <div class="coach only-mobile">
+              <div class="coach-robot">🤖</div>
+              <div class="coach-body">
+                <div class="coach-bubble">你已经走了很远啦！<br />每一次坚持，都在靠近更好的自己。<br />今天也为你准备了专属任务，我们一起稳步前进吧！</div>
+                <button type="button" class="btn btn-primary" data-hint="「生成今日任务」需要接入 AI 能力，本阶段只做界面占位，不会真的生成。">✨ 生成今日任务</button>
+              </div>
+            </div>
+
+            <div class="sec-head">
+              <h2 class="sec-title">📌 今日任务 <span class="chip gray" id="task-count">0 项任务</span></h2>
+              <div style="display: flex; gap: 10px">
+                <button type="button" class="sec-link" data-open="modal-paste">📋 粘贴导入</button>
+                <button type="button" class="sec-link" data-open="modal-task">＋ 新增任务</button>
+              </div>
+            </div>
+
+            <!-- 任务列表由 app.js 根据 LocalStorage 渲染；没有任务时显示空状态 -->
+            <div class="task-list" id="task-list">
+              <div class="task-empty"><b>今天还没有任务</b>点右上角「＋ 新增任务」手动添加，或点「📋 粘贴导入」把 AI 生成的任务粘贴进来。</div>
+            </div>
+
+            <div class="banner">
+              <span class="emoji">🌿</span>
+              <span>每一次专注，都是在为未来的自己加分<br /><span class="muted">慢慢来，你走的每一步都算数。</span></span>
+            </div>
+          </div>
+
+          <aside class="split-side side-only">
+            <div class="coach">
+              <div class="coach-robot">🤖</div>
+              <div class="coach-body">
+                <div class="asst-head" style="font-size:14px">你的 AI 学习教练</div>
+                <div class="coach-bubble">今天也辛苦了，你真的很努力！<br />今天的你，比昨天更自律了一点。<br />相信积累的力量，我们一起加油！</div>
+                <button type="button" class="btn btn-primary" data-hint="「生成今日任务」需要接入 AI 能力，本阶段只做界面占位。">✨ 生成今日任务</button>
+              </div>
+            </div>
+            <div class="card">
+              <div class="sec-head" style="margin: 0 0 10px">
+                <h2 class="sec-title">💡 今日建议</h2>
+                <button type="button" class="sec-link" data-hint="「换一条」属于 AI 内容生成，本阶段暂不可用。">↻ 换一条</button>
+              </div>
+              <div class="tip" style="margin-top: 0">尝试用费曼学习法梳理知识点：用自己的话讲出来，能帮你更好地理解和记忆。</div>
+            </div>
+            <div class="card">
+              <h2 class="sec-title">💜 学习灵感</h2>
+              <p class="muted" style="margin: 8px 0 0">学习不是任务，而是通往更大世界的钥匙。<br />——致未来的你</p>
+            </div>
+          </aside>
+        </div>
+        <p class="demo-note">第三阶段（剪贴板桥接）：任务与打卡保存在本机浏览器 LocalStorage；AI 生成任务请用「粘贴导入」，学习反馈请用「复制反馈文本」。本页面不联网、不保存 API Key、不产生费用；计划 / 错题 / 复盘页仍为设计演示数据。</p>
+      </div>
+    </section>
+
+    <!-- 页面 2：计划 -->
+    <section class="page" id="page-plan" aria-label="计划">
+      <header class="hero">
+        <div class="hero-flex">
+          <div>
+            <h1 class="hero-title">本周学习计划</h1>
+            <p class="hero-sub">按计划稳步推进，积少成多，遇见更好的自己 ✨</p>
+          </div>
+          <div class="hero-pills">
+            <span class="pill">📅 <span data-week-range>本周</span> ›</span>
+            <button type="button" class="pill" data-hint="「选择日期」将在计划数据阶段实现。">🗓 选择日期</button>
+          </div>
+        </div>
+      </header>
+
+      <div class="page-body">
+        <div class="split">
+          <div class="split-main">
+            <!-- 目标进度 -->
+            <div class="card">
+              <div class="goal-flex">
+                <div class="ring">
+                  <div class="ring-inner"><b id="plan-ring-val">0%</b><span>整体进度</span></div>
+                </div>
+                <div class="goal-metrics">
+                  <div class="gmetric"><span class="gm-ico">📋</span><div><b id="plan-gm-done">0</b> 个<span class="gm-label">已完成任务</span></div></div>
+                  <div class="gmetric"><span class="gm-ico">⏱</span><div><b id="plan-gm-hours">0</b> 小时<span class="gm-label">学习时长</span></div></div>
+                  <div class="gmetric"><span class="gm-ico">🎯</span><div><b id="plan-gm-goal">0</b> 小时<span class="gm-label">本周目标</span></div></div>
+                </div>
+                <div class="goal-quote">一步步向前，<br />你比昨天更优秀！</div>
+              </div>
+            </div>
+
+            <!-- 阶段计划时间轴 -->
+            <div class="card">
+              <div class="sec-head" style="margin: 0 0 6px">
+                <h2 class="sec-title">🚩 阶段计划时间轴</h2>
+                <span class="muted">示例数据</span>
+              </div>
+              <div class="phases">
+                <div class="phase p1">
+                  <div class="phase-head">
+                    <span class="phase-num">01</span>
+                    <span class="phase-name">基础阶段</span>
+                    <span class="phase-date">4月1日 - 4月7日</span>
+                  </div>
+                  <p class="phase-desc">夯实基础，构建知识框架</p>
+                  <ul class="phase-list">
+                    <li>通读教材</li>
+                    <li>整理笔记</li>
+                    <li>完成基础习题</li>
+                  </ul>
+                </div>
+                <div class="phase-arrow">➜</div>
+                <div class="phase p2">
+                  <div class="phase-head">
+                    <span class="phase-num">02</span>
+                    <span class="phase-name">强化阶段</span>
+                    <span class="phase-date">4月8日 - 4月14日</span>
+                  </div>
+                  <p class="phase-desc">专题突破，提升解题能力</p>
+                  <ul class="phase-list">
+                    <li>专题训练</li>
+                    <li>错题整理</li>
+                    <li>模拟练习</li>
+                  </ul>
+                </div>
+                <div class="phase-arrow">➜</div>
+                <div class="phase p3">
+                  <div class="phase-head">
+                    <span class="phase-num">03</span>
+                    <span class="phase-name">冲刺阶段</span>
+                    <span class="phase-date">4月15日 - 4月21日</span>
+                  </div>
+                  <p class="phase-desc">综合应用，查漏补缺</p>
+                  <ul class="phase-list">
+                    <li>真题演练</li>
+                    <li>复盘总结</li>
+                    <li>调整状态</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            <!-- 周计划看板 -->
+            <div class="card">
+              <div class="sec-head" style="margin: 0 0 6px">
+                <h2 class="sec-title">🗂 周计划看板</h2>
+                <button type="button" class="sec-link" data-act="plan-generate">⚡ 智能排期</button>
+              </div>
+              <div class="board">
+                <div class="col">
+                  <div class="col-head">待开始 <span class="col-count" id="plan-count-todo">0</span></div>
+                  <div id="plan-board-todo"></div>
+                </div>
+                <div class="col doing">
+                  <div class="col-head">进行中 <span class="col-count" id="plan-count-doing">0</span></div>
+                  <div id="plan-board-doing"></div>
+                </div>
+                <div class="col done">
+                  <div class="col-head">已完成 <span class="col-count" id="plan-count-done">0</span></div>
+                  <div id="plan-board-done"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <aside class="split-side">
+            <div class="card assistant">
+              <div class="asst-head">🤖 AI 计划助手</div>
+              <p class="muted">智能分析你的学习情况，提供个性化建议</p>
+              <button type="button" class="op-row purple" data-act="plan-generate">
+                <span class="op-ico">✨</span>
+                <span><b>智能排期</b><small>按每日时长上限重新安排本周任务（本地计算，不联网）</small></span>
+              </button>
+              <button type="button" class="op-row blue" data-hint="「调整难度」将在任务数据阶段实现。">
+                <span class="op-ico">🎚</span>
+                <span><b>调整难度</b><small>根据你的情况调整任务难度</small></span>
+              </button>
+              <button type="button" class="op-row green" data-open="modal-paste">
+                <span class="op-ico">📋</span>
+                <span><b>粘贴 AI 任务</b><small>粘贴来自 AI 的任务内容</small></span>
+              </button>
+            </div>
+            <div class="card">
+              <div class="sec-head" style="margin: 0 0 6px">
+                <h2 class="sec-title">🌱 计划建议</h2>
+                <button type="button" class="sec-link" data-hint="「换一批建议」属于 AI 能力阶段。">↻</button>
+              </div>
+              <div class="tip">你在数学科目上表现优秀，可以适当增加一些挑战性题目。</div>
+              <div class="tip">建议增加 1 小时的英语阅读时间，提升语感和阅读速度。</div>
+              <div class="tip">复习时注重错题总结，形成自己的错题笔记。</div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- 页面 3：错题 -->
+    <section class="page" id="page-mistake" aria-label="错题">
+      <!-- ============ 手机版：错题复习卡片 ============ -->
+      <div class="only-mobile">
+        <header class="hero">
+          <div class="hero-flex">
+            <div>
+              <h1 class="hero-title">错题复习</h1>
+              <p class="hero-sub">查漏补缺，每一次复习都是进步</p>
+            </div>
+            <div class="hero-deco" style="position: static">🤖</div>
+          </div>
+        </header>
+        <div class="page-body">
+          <div class="due-grid">
+            <div class="due-card">
+              <div class="due-title">📅 今日到期</div>
+              <div class="due-num" id="mist-due-num">0<small>题</small></div>
+              <div class="due-note" id="mist-due-note">今天没有到期错题，继续保持！</div>
+            </div>
+            <div class="prog-card">
+              <div class="mini-ring"><div class="mini-ring-inner" id="mist-prog-inner">0/0</div></div>
+              <div class="prog-main"><b id="mist-prog-pct">0%</b><span id="mist-prog-note">本周暂无待复习错题</span></div>
+            </div>
+          </div>
+
+          <div class="filters" id="mist-filters"></div>
+
+          <div class="sec-head" style="margin: 0 0 6px">
+            <h2 class="sec-title">错题列表</h2>
+            <button type="button" class="sec-link" data-open="modal-mistake">＋ 新增错题</button>
+          </div>
+
+          <div id="mist-mobile-list"></div>
+
+          <div class="tip-card">
+            <div style="font-size: 24px">💡</div>
+            <div>
+              <b>AI 学习小贴士</b>
+              <p class="muted" style="margin: 4px 0 0">建立错题本并定期复习，能有效避免重复犯错，提升学习效率！</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ 电脑版：错题本列表 ============ -->
+      <div class="only-desktop">
+        <header class="hero">
+          <div class="hero-flex">
+            <div>
+              <h1 class="hero-title" style="font-size: 26px">错题本</h1>
+              <p class="hero-sub">记录每一次错误，成长每一步</p>
+            </div>
+            <div class="hero-pills">
+              <div class="search-box">
+                <span>🔍</span>
+                <input type="text" id="search-mistake" name="q" placeholder="搜索错题、知识点或关键词..." disabled />
+              </div>
+              <div class="streak">
+                <span class="streak-ico">👩</span>
+                <div>
+                  <div class="streak-label">你好呀</div>
+                  <div class="streak-num" style="font-size: 14px; color: #3f4459">小林</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <div class="page-body">
+          <div class="stat4">
+            <div class="stat4-card purple">
+              <div class="stat4-title">📚 错题总数</div>
+              <div class="stat4-value" id="mist-stat-total">0<small> 道</small></div>
+              <div class="stat4-note" id="mist-stat-total-note">还没有错题，点右上「＋ 新增错题」</div>
+            </div>
+            <div class="stat4-card green">
+              <div class="stat4-title">📅 待复习</div>
+              <div class="stat4-value" id="mist-stat-due">0<small> 道</small></div>
+              <div class="stat4-note" id="mist-stat-due-note">今天没有到期的错题 🎉</div>
+            </div>
+            <div class="stat4-card blue">
+              <div class="stat4-title">📈 已掌握</div>
+              <div class="stat4-value" id="mist-stat-mastered">0<small> 道</small></div>
+              <div class="stat4-note" id="mist-stat-mastered-note">暂无数据</div>
+            </div>
+            <div class="stat4-card pink">
+              <div class="stat4-title">🎯 二次错误率</div>
+              <div class="stat4-value" id="mist-stat-wrong">0<small>%</small></div>
+              <div class="stat4-note" id="mist-stat-wrong-note">没有反复出错的题，很棒</div>
+            </div>
+          </div>
+
+          <div class="toolbar">
+            <div class="subject-chips" id="mist-toolbar-subjects"></div>
+            <div class="subject-chips" style="margin-left: auto">
+              <span class="muted">掌握程度</span>
+              <button type="button" class="schip active" data-mist-mastery="all">全部</button>
+              <button type="button" class="schip" data-mist-mastery="due">待复习</button>
+              <button type="button" class="schip" data-mist-mastery="mastered">已掌握</button>
+              <button type="button" class="schip" data-mist-mastery="weak">需加强</button>
+            </div>
+          </div>
+
+          <div class="split">
+            <div class="split-main" id="mist-desktop-list">
+              <div class="rv-item">
+                <div class="rv-head">
+                  <span class="rv-num">1</span>
+                  <p class="rv-q">已知函数 f(x) = x³ - 3x + 1，求 f′(2) 的值。</p>
+                </div>
+                <div class="rv-sub">
+                  <span class="chip">📐 数学</span>
+                  <span class="chip gray">错误原因：概念理解不清</span>
+                  <span class="chip gray">导数运算</span>
+                  <span class="chip green" style="margin-left: auto">待复习</span>
+                </div>
+                <div class="rv-panels">
+                  <div class="panel good">
+                    <div class="panel-title">💡 正确思路</div>
+                    先求导 f′(x) = 3x² - 3，代入 x = 2，得 f′(2) = 3(4) - 3 = 9。
+                  </div>
+                  <div class="panel" style="background: #f8f7ff; color: #5d6278">
+                    <div class="panel-title">🔗 关联知识点</div>
+                    导数的定义与运算
+                  </div>
+                </div>
+                <div class="rv-foot">
+                  <span>📅 下次复习日期 <b style="color: #3f4459">2024-04-21</b></span>
+                  <div class="rv-mastery">
+                    <span>掌握程度</span>
+                    <div class="bar"><i style="width: 32%"></i></div>
+                    <b>32%</b>
+                  </div>
+                  <button type="button" class="btn-review" data-hint="「开始复习」将在错题复习阶段实现。">开始复习</button>
+                </div>
+              </div>
+
+              <div class="rv-item">
+                <div class="rv-head">
+                  <span class="rv-num">2</span>
+                  <p class="rv-q">下列关于光合作用的叙述，正确的是（　）</p>
+                </div>
+                <div class="rv-sub">
+                  <span class="chip green">🌿 生物</span>
+                  <span class="chip gray">错误原因：审题失误</span>
+                  <span class="chip gray">光合作用</span>
+                  <span class="chip green" style="margin-left: auto">待复习</span>
+                </div>
+                <div class="rv-panels">
+                  <div class="panel good">
+                    <div class="panel-title">💡 正确思路</div>
+                    光合作用在叶绿体中进行，利用光能将 CO₂ 和 H₂O 合成有机物并释放 O₂；光反应发生在类囊体薄膜，暗反应发生在叶绿体基质。
+                  </div>
+                  <div class="panel" style="background: #f8f7ff; color: #5d6278">
+                    <div class="panel-title">🔗 关联知识点</div>
+                    光合作用的过程
+                  </div>
+                </div>
+                <div class="rv-foot">
+                  <span>📅 下次复习日期 <b style="color: #3f4459">2024-04-22</b></span>
+                  <div class="rv-mastery">
+                    <span>掌握程度</span>
+                    <div class="bar"><i style="width: 50%"></i></div>
+                    <b>50%</b>
+                  </div>
+                  <button type="button" class="btn-review" data-hint="「开始复习」将在错题复习阶段实现。">开始复习</button>
+                </div>
+              </div>
+
+              <div class="rv-item">
+                <div class="rv-head">
+                  <span class="rv-num">3</span>
+                  <p class="rv-q">已知数列 {aₙ} 满足 a₁ = 1，aₙ₊₁ = 2aₙ + 1，求数列的通项公式。</p>
+                </div>
+                <div class="rv-sub">
+                  <span class="chip">📐 数学</span>
+                  <span class="chip gray">错误原因：思路不清</span>
+                  <span class="chip gray">数列递推</span>
+                  <span class="chip pink" style="margin-left: auto">需加强</span>
+                </div>
+                <div class="rv-panels">
+                  <div class="panel good">
+                    <div class="panel-title">💡 正确思路</div>
+                    构造等比数列：令 aₙ₊₁ + λ = 2(aₙ + λ)，解得 λ = 1，即 {aₙ + 1} 是公比为 2 的等比数列，从而 aₙ = 2ⁿ - 1。
+                  </div>
+                  <div class="panel" style="background: #f8f7ff; color: #5d6278">
+                    <div class="panel-title">🔗 关联知识点</div>
+                    递推数列、等比数列通项
+                  </div>
+                </div>
+                <div class="rv-foot">
+                  <span>📅 下次复习日期 <b style="color: #3f4459">2024-04-23</b></span>
+                  <div class="rv-mastery">
+                    <span>掌握程度</span>
+                    <div class="bar"><i style="width: 18%"></i></div>
+                    <b>18%</b>
+                  </div>
+                  <button type="button" class="btn-review" data-hint="「开始复习」将在错题复习阶段实现。">开始复习</button>
+                </div>
+              </div>
+            </div>
+
+            <aside class="split-side">
+              <div class="card">
+                <div class="sec-head" style="margin: 0 0 4px">
+                  <h2 class="sec-title">📅 间隔复习计划</h2>
+                  <button type="button" class="sec-link" data-hint="「复习计划日历」将在下一阶段（复盘）接入。">查看全部计划</button>
+                </div>
+                <p class="muted" id="mist-due-head" style="margin: 0 0 4px">今日到期（0）</p>
+                <div id="mist-due-list"></div>
+              </div>
+
+              <div class="card">
+                <div class="sec-head" style="margin: 0 0 4px">
+                  <h2 class="sec-title">🔄 艾宾浩斯复习节点</h2>
+                  <span class="muted">ⓘ</span>
+                </div>
+                <div class="eh" id="mist-eh"></div>
+                <button type="button" class="btn btn-primary cta-full" data-hint="「完整复习计划」将在下一阶段（复盘）接入。">查看完整复习计划 →</button>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 页面 4：复盘 -->
+    <section class="page" id="page-review" aria-label="复盘">
+      <header class="hero">
+        <div class="hero-flex">
+          <div>
+            <h1 class="hero-title">每周复盘</h1>
+            <p class="hero-sub">回顾过去一周，看见更好的自己 ✨</p>
+          </div>
+          <div class="hero-pills">
+            <span class="pill" id="review-week-range">📅 …</span>
+          </div>
+        </div>
+        <p class="muted" style="margin: 8px 0 0">💜 每一周的努力，都在靠近更好的你</p>
+      </header>
+
+      <div class="page-body">
+        <div class="split">
+          <div class="split-main">
+            <!-- 第一行：完成率 / 打卡 / 时长趋势 -->
+            <div class="rev-row">
+              <div class="card">
+                <h2 class="sec-title">📊 本周完成率</h2>
+                <div class="donut-wrap" style="margin-top: 12px; justify-content: center">
+                  <div class="donut" id="review-donut"><div class="donut-center"><b id="review-donut-val">0%</b><span>已完成</span></div></div>
+                  <div class="legend">
+                    <div class="legend-row"><span class="ldot" style="background: #7b68f2"></span>完成<b id="review-leg-done">0%</b></div>
+                    <div class="legend-row"><span class="ldot" style="background: #e9e6fa"></span>未完成<b id="review-leg-todo">0%</b></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card center">
+                <h2 class="sec-title" style="justify-content: center">🔥 连续打卡</h2>
+                <div class="due-num" style="margin-top: 10px"><span id="review-streak-num">0</span><small>天</small></div>
+                <p class="muted" style="margin: 2px 0 8px" id="review-streak-note">…</p>
+                <span class="pill" id="review-streak-pill">…</span>
+              </div>
+
+              <div class="card">
+                <div class="sec-head" style="margin: 0 0 2px">
+                  <h2 class="sec-title">⏱ 学习时长趋势</h2>
+                  <span class="muted">本周</span>
+                </div>
+                <div class="bars" id="review-bars"></div>
+                <p class="muted" style="margin: 6px 0 0; font-size: 11px">单位：小时 · 学习的每一分钟，都算数 💜</p>
+              </div>
+            </div>
+
+            <!-- 错题复习完成率折线图：纯内联 SVG，断网也能显示 -->
+            <div class="card line-card">
+              <div class="sec-head" style="margin: 0 0 4px">
+                <h2 class="sec-title">📈 错题复习完成率</h2>
+                <span class="muted">目标线 75%</span>
+              </div>
+              <svg viewBox="0 0 560 180" role="img" aria-label="错题复习完成率折线图">
+                <g stroke="#f0edfa" stroke-width="1" stroke-dasharray="4 5">
+                  <line x1="30" y1="30" x2="530" y2="30" />
+                  <line x1="30" y1="70" x2="530" y2="70" />
+                  <line x1="30" y1="110" x2="530" y2="110" />
+                  <line x1="30" y1="150" x2="530" y2="150" />
+                </g>
+                <line x1="30" y1="45" x2="530" y2="45" stroke="#5ee3b8" stroke-width="1.5" stroke-dasharray="6 5" />
+                <polyline id="review-line" points="" fill="none" stroke="#7b68f2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+                <g fill="#fff" stroke="#7b68f2" stroke-width="2.5" id="review-line-dots">
+                  <circle id="rev-dot-0" cx="40" cy="150" r="4" /><circle id="rev-dot-1" cx="120" cy="150" r="4" /><circle id="rev-dot-2" cx="200" cy="150" r="4" />
+                  <circle id="rev-dot-3" cx="280" cy="150" r="4" /><circle id="rev-dot-4" cx="360" cy="150" r="4" /><circle id="rev-dot-5" cx="440" cy="150" r="4" />
+                  <circle id="rev-dot-6" cx="520" cy="150" r="4" />
+                </g>
+                <g fill="#9aa0b5" font-size="10" text-anchor="middle">
+                  <text x="40" y="172">周一</text><text x="120" y="172">周二</text><text x="200" y="172">周三</text>
+                  <text x="280" y="172">周四</text><text x="360" y="172">周五</text><text x="440" y="172">周六</text>
+                  <text x="520" y="172">周日</text>
+                </g>
+              </svg>
+              <p class="muted" id="review-line-note" style="margin: 4px 0 0; font-size: 11px"></p>
+            </div>
+            <!-- 本周小结：由本地数据自动计算，接入 AI 后可生成更完整复盘 -->
+            <div class="card">
+              <div class="sec-head" style="margin: 0 0 0">
+                <h2 class="sec-title">📋 本周小结</h2>
+                <button type="button" class="btn btn-ghost" style="padding: 5px 10px; font-size: 11.5px" data-act="copy-review">📤 复制复盘文本</button>
+              </div>
+              <p class="muted" style="font-size: 11px; margin: 0 0 6px">由本地数据自动计算 · 复制文本给 AI，可以生成更完整的复盘</p>
+              <div class="ai-grid">
+                <div class="ai-block good">
+                  <h4>⭐ 本周亮点</h4>
+                  <ul id="review-bright"></ul>
+                </div>
+                <div class="ai-block warn">
+                  <h4>⚠️ 主要问题</h4>
+                  <ul id="review-warn"></ul>
+                </div>
+                <div class="ai-block suggest">
+                  <h4>🎯 下周建议</h4>
+                  <ul id="review-suggest"></ul>
+                </div>
+                <div class="ai-block love">
+                  <h4>💗 鼓励的话</h4>
+                  <div id="review-love"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <aside class="split-side">
+            <div class="card">
+              <h2 class="sec-title">🎚 任务难度反馈</h2>
+              <div class="diff-flex" style="margin-top: 12px">
+                <div class="donut diff" id="review-diff-donut">
+                  <div class="donut-center"><b id="review-diff-total">0</b><span>次反馈</span></div>
+                </div>
+                <div class="legend">
+                  <div class="legend-row"><span class="ldot" style="background: #5ee3b8"></span>简单<b id="review-diff-easy">0%</b></div>
+                  <div class="legend-row"><span class="ldot" style="background: #7ec2ff"></span>适中<b id="review-diff-right">0%</b></div>
+                  <div class="legend-row"><span class="ldot" style="background: #b3a8ff"></span>较难<b id="review-diff-hard">0%</b></div>
+                  <div class="legend-row"><span class="ldot" style="background: #ffb0bd"></span>时间不够<b id="review-diff-time">0%</b></div>
+                </div>
+              </div>
+              <div class="tip" id="review-diff-tip" style="margin-top: 14px">💡 完成任务时填写难度反馈，这里会有统计</div>
+            </div>
+
+            <div class="card">
+              <div class="sec-head" style="margin: 0 0 4px">
+                <h2 class="sec-title">📅 复习日历</h2>
+                <div style="display: flex; gap: 6px">
+                  <button type="button" class="cal-nav" data-cal-nav="prev" aria-label="上个月">‹</button>
+                  <button type="button" class="cal-nav" data-cal-nav="next" aria-label="下个月">›</button>
+                </div>
+              </div>
+              <div class="cal-head" id="cal-title">…</div>
+              <div class="cal-grid" id="cal-grid"></div>
+              <p class="muted" id="cal-note" style="margin: 8px 0 0; font-size: 11px; line-height: 1.8">紫色＝当天有到期错题 · 圈出＝今天<br />右上角数字＝当天到期题数</p>
+            </div>
+
+            <div class="card">
+              <div class="sec-head" style="margin: 0 0 0">
+                <h2 class="sec-title">🕘 复盘记录</h2>
+                <span class="muted">本周</span>
+              </div>
+              <div class="rec-line" id="review-rec-line"></div>
+              <p class="muted" style="margin: 6px 0 0; font-size: 11px" id="review-rec-note">…</p>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- 页面 5：我的 -->
+    <section class="page" id="page-mine" aria-label="我的">
+      <header class="hero">
+        <div class="hero-flex">
+          <div>
+            <h1 class="hero-title">学习档案</h1>
+            <p class="hero-sub">我的 · 学习档案 · 每一步都算数</p>
+          </div>
+          <div class="hero-pills">
+            <button type="button" class="pill" data-open="modal-profile">✎ 编辑资料</button>
+          </div>
+        </div>
+      </header>
+
+      <div class="page-body">
+        <div class="split">
+          <div class="split-main">
+            <div class="profile">
+              <div class="avatar">👧</div>
+              <div style="flex: 1; min-width: 0">
+                <h2 class="p-name">小林</h2>
+                <p class="p-sub" id="mine-psub">电子信息类 · 大一 · 🎓 目标：人工智能专业 / 考研</p>
+                <div class="p-badges">
+                  <span class="chip" id="chip-streak">💜 连续打卡 0 天</span>
+                  <span class="chip green">🌿 继续加油</span>
+                  <span class="chip blue">✨ 高分导向</span>
+                </div>
+              </div>
+              <div class="goal-quote only-desktop">保持热爱，<br />奔赴下一场山海<br />未来可期！💜</div>
+            </div>
+
+            <div class="metric-grid">
+              <div class="metric">
+                <div class="metric-title">🎯 学习目标</div>
+                <div class="metric-value" id="mine-goal">人工智能专业</div>
+                <div class="metric-note">考研 · 目标明确，脚步不停</div>
+                <div class="bar"><i id="mine-bar-goal" style="width: 0%"></i></div>
+                <div class="muted" style="font-size: 11px; margin-top: 4px" id="mine-goal-foot">本周完成 0%</div>
+              </div>
+              <div class="metric">
+                <div class="metric-title">⏳ 每日可学时</div>
+                <div class="metric-value" id="mine-daily">约 4.5 小时</div>
+                <div class="metric-note">专注当下，高效学习</div>
+                <div class="bar"><i id="mine-bar-daily" style="width: 0%"></i></div>
+                <div class="muted" style="font-size: 11px; margin-top: 4px" id="mine-daily-foot">本周已学 0 小时</div>
+              </div>
+              <div class="metric">
+                <div class="metric-title">📅 每周学习天数</div>
+                <div class="metric-value" id="mine-weekdays">约 6 天</div>
+                <div class="metric-note">保持节奏，稳步前进</div>
+                <div class="bar green"><i id="mine-bar-weekdays" style="width: 0%"></i></div>
+                <div class="muted" style="font-size: 11px; margin-top: 4px" id="mine-month-foot">本月累计 0 天</div>
+              </div>
+              <div class="metric">
+                <div class="metric-title">🏷 当前基础标签</div>
+                <div class="p-badges" style="margin-top: 8px" id="mine-tags"></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="sec-head" style="margin: 0 0 0">
+                <h2 class="sec-title">🏅 成就徽章</h2>
+                <button type="button" class="sec-link" data-hint="「查看全部徽章」将在统计阶段实现。">查看全部 ›</button>
+              </div>
+              <div class="badges">
+                <div class="badge locked" id="badge-streak"><div class="badge-ico">🏆</div><b>连续 7 天</b><small id="badge-streak-note">还差 7 天</small></div>
+                <div class="badge locked" id="badge-mistakes"><div class="badge-ico">♻️</div><b>错题清零</b><small id="badge-mistakes-note">第三阶段开放</small></div>
+                <div class="badge locked" id="badge-review"><div class="badge-ico">📋</div><b>周复盘</b><small id="badge-review-note">还差一次周复盘</small></div>
+                <div class="badge locked" id="badge-early"><div class="badge-ico">☀️</div><b>早起学习</b><small id="badge-early-note">暂未统计</small></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2 class="sec-title">📖 学习档案时间线</h2>
+              <div class="tl" id="mine-timeline">
+                <p class="task-note">还没有完成记录：在「今日」完成第一个任务后，这里会自动出现你的学习时间线。</p>
+              </div>
+            </div>
+          </div>
+
+          <aside class="split-side">
+            <div class="kaoyan-card">
+              <div class="sec-head" style="margin: 0">
+                <h2 class="sec-title">🎓 考研目标</h2>
+                <button type="button" class="sec-link" data-open="modal-profile">✎ 编辑</button>
+              </div>
+              <div class="ky-year" id="mine-ky-year">2026</div>
+              <div class="ky-label">目标年份</div>
+              <p style="margin: 10px 0 4px; font-size: 13px; color: #3f4459">
+                <b id="mine-ky-goal">人工智能专业</b> <span class="muted">（目标院校：待定）</span>
+              </p>
+              <div>
+                <span class="ky-subject">政治</span>
+                <span class="ky-subject">英语</span>
+                <span class="ky-subject">数学</span>
+                <span class="ky-subject">专业课</span>
+              </div>
+              <div class="tip" style="margin-top: 12px">🔔 官方信息提醒：关注目标院校招生简章与考试大纲，及时获取最新资讯。</div>
+            </div>
+
+            <div class="card">
+              <div class="sec-head" style="margin: 0 0 2px">
+                <h2 class="sec-title">📋 今日计划</h2>
+                <button type="button" class="sec-link" data-hint="「查看全部」将在任务数据阶段实现。">查看全部 ›</button>
+              </div>
+              <div id="mine-today-list">
+                <p class="task-note">今天还没有计划任务。</p>
+              </div>
+              <button type="button" class="btn btn-ghost btn-block" data-open="modal-task">＋ 添加任务</button>
+            </div>
+
+            <div class="card">
+              <div class="row-list">
+                <button type="button" class="row" data-nav="settings">
+                  <span class="row-ico">⚙️</span>
+                  <span class="row-main"><span class="row-title" style="display: block">设置与数据安全</span><span class="row-sub" style="display: block">AI 能力、数据管理、偏好</span></span>
+                  <span class="row-arrow">›</span>
+                </button>
+                <button type="button" class="row" data-open="modal-data">
+                  <span class="row-ico blue">📤</span>
+                  <span class="row-main"><span class="row-title" style="display: block">导出学习数据</span><span class="row-sub" style="display: block">JSON / CSV 备份</span></span>
+                  <span class="row-arrow">›</span>
+                </button>
+                <button type="button" class="row" data-open="modal-data">
+                  <span class="row-ico green">💾</span>
+                  <span class="row-main"><span class="row-title" style="display: block">本地备份</span><span class="row-sub" style="display: block">数据只保存在这台设备</span></span>
+                  <span class="row-arrow">›</span>
+                </button>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- 页面 6：设置（手机通过「我的」里的入口进入） -->
+    <section class="page" id="page-settings" aria-label="设置">
+      <header class="hero">
+        <div class="hero-flex">
+          <div>
+            <h1 class="hero-title">设置与数据安全</h1>
+            <p class="hero-sub">个性化你的学习体验，守护你的数据安全</p>
+          </div>
+          <div class="hero-pills">
+            <div class="search-box only-desktop">
+              <span>🔍</span>
+              <input type="text" id="search-settings" name="q" placeholder="搜索设置..." disabled />
+            </div>
+            <button type="button" class="pill" data-nav="mine">← 返回我的</button>
+            <span class="pill">👩 小林</span>
+          </div>
+        </div>
+      </header>
+
+      <div class="page-body">
+        <div class="aiability">
+          <div class="aiability-main">
+            <div class="aiab-ico">🤖</div>
+            <div>
+              <h2 class="aiab-title">AI 能力</h2>
+              <p class="muted" style="margin: 4px 0 0">配置 AI 连接方式，解锁更智能的学习体验</p>
+            </div>
+          </div>
+          <div class="mode-card">
+            <div class="mode-label">当前模式</div>
+            <div class="mode-name">剪贴板桥接</div>
+            <div class="mode-desc">无需 API Key，通过剪贴板桥接即可使用，适合快速上手。</div>
+          </div>
+          <p class="muted" style="margin: 10px 0 0; font-size: 12px; line-height: 1.7">API 直连暂不开放：需连续稳定使用满 4 周、任务完成率与错题复习确有改善后，再按「浏览器直连 → 本地静态服务 + 轻量代理 → Serverless」顺序评估，且先做最小连接与 CORS 测试。</p>
+          <div class="aiab-actions">
+            <button type="button" class="btn btn-ghost" data-hint="「测试连接」需要真实 API，本阶段不发起任何网络请求。">🔍 测试连接</button>
+            <button type="button" class="btn btn-primary" data-hint="「切换 API 直连」属于后续阶段：本阶段不保存 Key、不请求外部 API。">🔗 切换 API 直连</button>
+          </div>
+        </div>
+
+        <div class="split">
+          <div class="split-main">
+            <div class="card">
+              <h3 class="sec-title">🗄 数据管理</h3>
+              <p class="muted" style="margin: 2px 0 0">导入、导出或备份你的学习数据</p>
+              <div class="row-list">
+                <button type="button" class="row" data-open="modal-data">
+                  <span class="row-ico green">📄</span>
+                  <span class="row-main"><span class="row-title" style="display: block">导出 JSON（默认不含 API Key）</span><span class="row-sub" style="display: block">数据格式：learning_coach_data_v1</span></span>
+                  <span class="row-arrow">›</span>
+                </button>
+                <button type="button" class="row" data-open="modal-import">
+                  <span class="row-ico blue">📥</span>
+                  <span class="row-main"><span class="row-title" style="display: block">导入 JSON</span><span class="row-sub" style="display: block">从备份恢复学习数据</span></span>
+                  <span class="row-arrow">›</span>
+                </button>
+                <button type="button" class="row" data-hint="「导出 CSV」将在数据管理阶段实现，方便用 Excel 查看。">
+                  <span class="row-ico green">📊</span>
+                  <span class="row-main"><span class="row-title" style="display: block">导出 CSV</span><span class="row-sub" style="display: block">用 Excel 查看任务与记录</span></span>
+                  <span class="row-arrow">›</span>
+                </button>
+                <button type="button" class="row" data-hint="「导出 Markdown」将在数据管理阶段实现。">
+                  <span class="row-ico">📝</span>
+                  <span class="row-main"><span class="row-title" style="display: block">导出 Markdown</span><span class="row-sub" style="display: block">生成可分享的学习周报</span></span>
+                  <span class="row-arrow">›</span>
+                </button>
+                <button type="button" class="row" data-hint="「自动备份」开关将在数据管理阶段生效，本阶段仅展示样式。">
+                  <span class="row-ico">☁️</span>
+                  <span class="row-main"><span class="row-title" style="display: block">自动备份</span><span class="row-sub" style="display: block">定期备份学习数据，防止丢失</span></span>
+                  <span class="switch on"></span>
+                </button>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3 class="sec-title">📱 手机访问</h3>
+              <p class="muted" style="margin: 2px 0 0">让学习记录随身携带</p>
+              <div class="row-list">
+                <button type="button" class="row" data-hint="局域网访问需要启动本地静态服务，本阶段不启动服务器。">
+                  <span class="row-ico blue">📶</span>
+                  <span class="row-main"><span class="row-title" style="display: block">局域网测试</span><span class="row-sub" style="display: block">在同一 WiFi 下，通过局域网访问</span></span>
+                  <span class="row-arrow">›</span>
+                </button>
+                <button type="button" class="row" data-hint="「静态托管」将在部署阶段实现。">
+                  <span class="row-ico">☁️</span>
+                  <span class="row-main"><span class="row-title" style="display: block">静态托管</span><span class="row-sub" style="display: block">部署到静态托管服务，随时随地访问</span></span>
+                  <span class="row-arrow">›</span>
+                </button>
+                <button type="button" class="row" data-hint="「手机网络验收清单」将在部署阶段提供。">
+                  <span class="row-ico green">✅</span>
+                  <span class="row-main"><span class="row-title" style="display: block">手机网络验收清单</span><span class="row-sub" style="display: block">检查网络设置，确保手机可正常访问</span></span>
+                  <span class="row-arrow">›</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <aside class="split-side">
+            <div class="card">
+              <h3 class="sec-title">🛡 安全</h3>
+              <p class="muted" style="margin: 2px 0 0">保护你的数据与隐私</p>
+              <div class="row-list">
+                <button type="button" class="row" data-hint="本阶段没有填写任何 API Key，页面也不会把数据上传到服务器。">
+                  <span class="row-ico">🔑</span>
+                  <span class="row-main"><span class="row-title" style="display: block">API Key 仅保存在本机浏览器</span><span class="row-sub" style="display: block">不会上传到任何服务器</span></span>
+                  <span class="chip green">✓</span>
+                </button>
+                <button type="button" class="row" data-hint="「清除本地数据」属于危险操作，本阶段尚未接入真实数据，不会执行。">
+                  <span class="row-ico pink">🗑</span>
+                  <span class="row-main"><span class="row-title" style="display: block">清除本地数据</span><span class="row-sub" style="display: block">清除所有本地存储的学习数据</span></span>
+                  <span class="row-arrow">›</span>
+                </button>
+                <button type="button" class="row" data-hint="隐私说明将在后续阶段完善，本阶段页面不收集任何数据。">
+                  <span class="row-ico blue">📄</span>
+                  <span class="row-main"><span class="row-title" style="display: block">隐私说明</span><span class="row-sub" style="display: block">查看我们如何保护你的数据</span></span>
+                  <span class="row-arrow">›</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3 class="sec-title">💜 偏好</h3>
+              <div class="pref-row">
+                <span class="pref-label">🎨 主题色</span>
+                <div class="swatches">
+                  <button type="button" class="swatch active" id="swatch-purple" data-theme="purple" style="background: #9b8bff" aria-label="紫色主题"></button>
+                  <button type="button" class="swatch" id="swatch-blue" data-theme="blue" style="background: #7ec2ff" aria-label="蓝色主题"></button>
+                  <button type="button" class="swatch" id="swatch-green" data-theme="green" style="background: #5ee3b8" aria-label="绿色主题"></button>
+                  <button type="button" class="swatch" id="swatch-pink" data-theme="pink" style="background: #ffb0bd" aria-label="粉色主题"></button>
+                  <button type="button" class="swatch" id="swatch-orange" data-theme="orange" style="background: #ffd1a1" aria-label="橙色主题"></button>
+                </div>
+              </div>
+              <div class="pref-row">
+                <span class="pref-label">⏰ 每日提醒时间</span>
+                <select class="pref-select" id="pref-remind" name="remind_time">
+                  <option>20:00</option>
+                  <option>19:00</option>
+                  <option>21:00</option>
+                </select>
+              </div>
+              <div class="pref-row">
+                <span class="pref-label">📅 每周复盘日</span>
+                <select class="pref-select" id="pref-review-day" name="review_day">
+                  <option>周日</option>
+                  <option>周六</option>
+                  <option>周五</option>
+                </select>
+              </div>
+            </div>
+
+            <p class="muted" style="font-size: 11px; line-height: 1.7; margin: 0">💡 提示：定期导出数据并妥善保管，建议开启自动备份，以防数据丢失。</p>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <p class="demo-note">第二阶段：任务、打卡与学习资料保存在这台设备的当前浏览器；刷新不会丢，换设备或换浏览器不会同步</p>
+  </main>
+</div>
+
+<!-- ==================== 底部导航（仅手机） ==================== -->
+<nav class="tabbar" aria-label="底部导航">
+  <button type="button" class="tab active" data-nav="today">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+    今日
+  </button>
+  <button type="button" class="tab" data-nav="plan">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+    计划
+  </button>
+  <button type="button" class="tab" data-nav="mistake">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z"/><path d="M8 7h8M8 11h6"/></svg>
+    错题
+  </button>
+  <button type="button" class="tab" data-nav="review">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+    复盘
+  </button>
+  <button type="button" class="tab" data-nav="mine">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+    我的
+  </button>
+</nav>
+
+<!-- ==================== 提示条 ==================== -->
+<div class="hint" id="hint" role="status" aria-live="polite"></div>
+
+<!-- ==================== 粘贴 AI 任务弹窗 ==================== -->
+<div class="modal-mask" id="modal-paste" aria-hidden="true">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="粘贴 AI 生成的任务">
+    <div class="modal-head">
+      <div>
+        <h2 class="modal-title">✨ 粘贴 AI 生成的任务 ✨</h2>
+        <p class="modal-sub">无需 API Key，复制 AI 输出的 JSON 或文本即可导入</p>
+      </div>
+      <button type="button" class="modal-close" data-close aria-label="关闭">✕</button>
+    </div>
+
+    <div class="modal-grid">
+      <div class="paste-panel">
+        <div class="panel-head">
+          <span>📋 粘贴 AI 输出的内容</span>
+          <span class="muted">支持 JSON / 纯文本 ⓘ</span>
+        </div>
+        <textarea class="paste-area" id="paste-area-text" name="paste_text" placeholder="在这里粘贴 AI 输出的任务 JSON 或任务清单，例如：&#10;{&#10;  &quot;tasks&quot;: [&#10;    { &quot;title&quot;: &quot;复习函数单调性&quot;, &quot;subject&quot;: &quot;数学&quot;, &quot;type&quot;: &quot;review&quot;, &quot;estimated_minutes&quot;: 45, &quot;priority&quot;: &quot;normal&quot;, &quot;note&quot;: &quot;&quot; }&#10;  ]&#10;}"></textarea>
+        <div class="paste-foot">
+          <span class="muted" id="paste-count">0 字符</span>
+          <span class="chip green">● 剪贴板桥接</span>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary" id="btn-parse-paste">✨ 智能解析</button>
+          <button type="button" class="btn btn-ghost" data-close>取消</button>
+        </div>
+      </div>
+
+      <!-- 解析成功的预览区：动态生成，默认隐藏 -->
+      <div class="parsed" id="paste-preview" style="display: none">
+        <div class="parsed-head" id="paste-preview-head">
+          <span class="chip green">✓ 解析成功</span>
+        </div>
+        <div id="paste-preview-list"></div>
+        <div class="modal-actions" style="margin-top: 12px">
+          <button type="button" class="btn btn-primary" id="btn-confirm-import">📋 确认导入</button>
+        </div>
+      </div>
+
+      <!-- 解析失败的提示区：保留原文、说明原因和位置，不静默丢弃 -->
+      <div class="parsed" id="paste-error" style="display: none">
+        <div class="parsed-head" style="color: #d64545">
+          <span class="chip pink">✕ 解析失败</span>
+        </div>
+        <p class="parse-msg" id="paste-error-msg"></p>
+        <div class="modal-actions" style="margin-top: 8px">
+          <button type="button" class="btn btn-ghost" id="btn-copy-raw">📋 复制原文</button>
+          <button type="button" class="btn btn-ghost" data-close>关闭</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="feedback-row">
+      <div class="fb-card">
+        <b>任务完成后，你的反馈对我很重要</b>
+        <p class="muted" style="margin: 2px 0 8px">把整体学习进度反馈给 AI，帮助它更好地定制下一份计划</p>
+        <div class="fb-chips">
+          <button type="button" class="fb-chip" data-hint="单题难度反馈将在错题复习阶段接入；本阶段先用「复制反馈文本」把整体进度反馈给 AI。">😣 太难</button>
+          <button type="button" class="fb-chip" data-hint="单题难度反馈将在错题复习阶段接入；本阶段先用「复制反馈文本」把整体进度反馈给 AI。">🙂 合适</button>
+          <button type="button" class="fb-chip" data-hint="单题难度反馈将在错题复习阶段接入；本阶段先用「复制反馈文本」把整体进度反馈给 AI。">😌 太简单</button>
+          <button type="button" class="fb-chip" data-hint="单题难度反馈将在错题复习阶段接入；本阶段先用「复制反馈文本」把整体进度反馈给 AI。">⏳ 时间不够</button>
+        </div>
+      </div>
+      <div class="copy-card">
+        <div>
+          <b>📋 复制反馈文本</b>
+          <p class="muted" style="margin: 2px 0 0">生成一段学习反馈，复制到剪贴板</p>
+        </div>
+        <button type="button" class="btn btn-primary" id="btn-copy-feedback-modal">复制</button>
+      </div>
+    </div>
+
+    <p class="modal-tip">✨ 小贴士：解析失败会保留原文并提示错误位置，不会静默丢弃；本功能不联网、不产生费用。</p>
+  </div>
+</div>
+
+<!-- ==================== 新增 / 编辑任务弹窗 ==================== -->
+<div class="modal-mask" id="modal-task" aria-hidden="true">
+  <div class="modal modal-sm" role="dialog" aria-modal="true" aria-label="新增或编辑任务">
+    <div class="modal-head">
+      <div>
+        <h2 class="modal-title" id="task-modal-title">＋ 新增任务</h2>
+        <p class="modal-sub">任务只保存在本机浏览器，可随时编辑或删除</p>
+      </div>
+      <button type="button" class="modal-close" data-close aria-label="关闭">✕</button>
+    </div>
+
+    <div class="form-grid">
+      <div class="form-item">
+        <label class="form-label" for="f-title">任务标题 *</label>
+        <input class="form-input" id="f-title" maxlength="60" placeholder="例如：复习函数的性质" autocomplete="off" />
+      </div>
+      <div class="form-row2">
+        <div class="form-item">
+          <label class="form-label" for="f-subject">科目</label>
+          <input class="form-input" id="f-subject" maxlength="12" placeholder="例如：数学" autocomplete="off" />
+        </div>
+        <div class="form-item">
+          <label class="form-label" for="f-type">类型</label>
+          <select class="form-select" id="f-type">
+            <option value="new">新知识</option>
+            <option value="practice">练习</option>
+            <option value="review">复习</option>
+            <option value="mistake">错题</option>
+            <option value="weekly_review">周复盘</option>
+            <option value="buffer">机动</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row2">
+        <div class="form-item">
+          <label class="form-label" for="f-minutes">预计时长（分钟）</label>
+          <input class="form-input" id="f-minutes" type="number" min="1" max="600" step="5" value="30" />
+        </div>
+        <div class="form-item">
+          <label class="form-label" for="f-date">计划日期</label>
+          <input class="form-input" id="f-date" type="date" />
+        </div>
+      </div>
+      <div class="form-item">
+        <label class="form-label" for="f-priority">优先级</label>
+        <select class="form-select" id="f-priority">
+          <option value="normal">普通</option>
+          <option value="high">重要</option>
+          <option value="low">次要</option>
+        </select>
+      </div>
+      <div class="form-item">
+        <label class="form-label" for="f-note">备注</label>
+        <textarea class="form-textarea" id="f-note" maxlength="200" placeholder="选填：教材页码、需要注意的地方"></textarea>
+      </div>
+      <p class="form-error" id="f-error"></p>
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn btn-primary" id="btn-save-task">保存任务</button>
+      <button type="button" class="btn btn-ghost" data-close>取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 完成打卡弹窗 ==================== -->
+<div class="modal-mask" id="modal-log" aria-hidden="true">
+  <div class="modal modal-sm" role="dialog" aria-modal="true" aria-label="完成打卡">
+    <div class="modal-head">
+      <div>
+        <h2 class="modal-title">✅ 完成打卡</h2>
+        <p class="modal-sub" id="log-task-name">任务</p>
+      </div>
+      <button type="button" class="modal-close" data-close aria-label="关闭">✕</button>
+    </div>
+
+    <div class="form-grid">
+      <div class="form-item">
+        <label class="form-label" for="f-actual">实际学习时长（分钟）</label>
+        <input class="form-input" id="f-actual" type="number" min="1" max="1440" step="5" value="30" />
+      </div>
+      <div class="form-item">
+        <label class="form-label" for="f-log-note">今日感受（选填）</label>
+        <textarea class="form-textarea" id="f-log-note" maxlength="200" placeholder="例如：函数单调性还是有点绕，明天再过一遍"></textarea>
+      </div>
+      <p class="form-error" id="f-log-error"></p>
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn btn-primary" id="btn-save-log">保存打卡</button>
+      <button type="button" class="btn btn-ghost" data-close>取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 编辑学习资料弹窗 ==================== -->
+<div class="modal-mask" id="modal-profile" aria-hidden="true">
+  <div class="modal modal-sm" role="dialog" aria-modal="true" aria-label="编辑学习资料">
+    <div class="modal-head">
+      <div>
+        <h2 class="modal-title">✎ 编辑学习资料</h2>
+        <p class="modal-sub">只保存在本机浏览器，可随时再改</p>
+      </div>
+      <button type="button" class="modal-close" data-close aria-label="关闭">✕</button>
+    </div>
+
+    <div class="form-grid">
+      <div class="form-item">
+        <label class="form-label" for="f-goal">学习目标 *</label>
+        <input class="form-input" id="f-goal" maxlength="40" placeholder="例如：人工智能专业 / 考研" autocomplete="off" />
+      </div>
+      <div class="form-row2">
+        <div class="form-item">
+          <label class="form-label" for="f-target-year">目标年份</label>
+          <input class="form-input" id="f-target-year" type="number" min="2020" max="2100" step="1" />
+        </div>
+        <div class="form-item">
+          <label class="form-label" for="f-week-days">每周学习天数</label>
+          <input class="form-input" id="f-week-days" type="number" min="1" max="7" step="1" />
+        </div>
+      </div>
+      <div class="form-item">
+        <label class="form-label" for="f-daily-hours">每日可学时（小时，可填 0.5 的倍数）</label>
+        <input class="form-input" id="f-daily-hours" type="number" min="0.5" max="16" step="0.5" />
+      </div>
+      <div class="form-item">
+        <label class="form-label" for="f-tags">基础标签（用逗号分隔，最多 8 个）</label>
+        <textarea class="form-textarea" id="f-tags" maxlength="120" placeholder="例如：数学基础扎实，英语四级"></textarea>
+      </div>
+      <p class="form-error" id="f-profile-error"></p>
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn btn-primary" id="btn-save-profile">保存资料</button>
+      <button type="button" class="btn btn-ghost" data-close>取消</button>
+    </div>
+  </div>
+</div>
+
+  <!-- 弹窗：新增错题 -->
+  <div class="modal-mask" id="modal-mistake" aria-hidden="true">
+    <div class="modal modal-sm" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title">📕 新增错题</div>
+          <div class="modal-sub">记录错题，按间隔复习巩固记忆</div>
+        </div>
+        <button type="button" class="modal-close" data-close aria-label="关闭">✕</button>
+      </div>
+      <div class="form-grid">
+        <div class="form-item">
+          <label class="form-label" for="f-mist-question">题目内容 <b style="color: #e2607a">*</b></label>
+          <textarea class="form-textarea" id="f-mist-question" name="mist_question" rows="3" placeholder="把做错的题目抄进来，例如：求 f(x)=x²-3x+2 的单调区间"></textarea>
+        </div>
+        <div class="form-row2">
+          <div class="form-item">
+            <label class="form-label" for="f-mist-subject">科目</label>
+            <input class="form-input" id="f-mist-subject" name="mist_subject" type="text" placeholder="数学 / 英语…" />
+          </div>
+          <div class="form-item">
+            <label class="form-label" for="f-mist-mastery">当前掌握程度</label>
+            <select class="form-select" id="f-mist-mastery" name="mist_mastery">
+              <option value="1">1 - 完全不会</option>
+              <option value="2">2 - 不太熟练</option>
+              <option value="3">3 - 基本掌握</option>
+              <option value="4">4 - 只差一点</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-item">
+          <label class="form-label" for="f-mist-my">我的错误答案</label>
+          <textarea class="form-textarea" id="f-mist-my" name="mist_my" rows="2" placeholder="当时是怎么错的（可不填）"></textarea>
+        </div>
+        <div class="form-item">
+          <label class="form-label" for="f-mist-correct">正确答案 / 正确思路</label>
+          <textarea class="form-textarea" id="f-mist-correct" name="mist_correct" rows="2" placeholder="正确的解法或思路（可不填）"></textarea>
+        </div>
+        <div class="form-item">
+          <label class="form-label" for="f-mist-reason">错误原因</label>
+          <textarea class="form-textarea" id="f-mist-reason" name="mist_reason" rows="2" placeholder="例如：符号判断错误、概念不清（可不填）"></textarea>
+        </div>
+        <div class="form-item">
+          <label class="form-label" for="f-mist-kp">关联知识点</label>
+          <input class="form-input" id="f-mist-kp" name="mist_kp" type="text" placeholder="多个知识点用顿号分隔，例如：导数的计算、函数单调性" />
+        </div>
+        <p class="form-error" id="f-mist-error"></p>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-close>取消</button>
+        <button type="button" class="btn btn-primary" id="btn-save-mistake">保存错题</button>
+      </div>
+    </div>
+  </div>
+
+    <!-- 弹窗：导出与备份 -->
+    <div class="modal-mask" id="modal-data" aria-hidden="true">
+      <div class="modal modal-sm" role="dialog" aria-modal="true">
+        <div class="modal-head">
+          <div>
+            <div class="modal-title">📤 导出与备份</div>
+            <div class="modal-sub">默认剔除 API Key 等敏感配置</div>
+          </div>
+          <button type="button" class="modal-close" data-close aria-label="关闭">✕</button>
+        </div>
+        <div class="form-grid">
+          <p class="muted" style="margin: 0" id="export-stats">…</p>
+          <label class="form-label" style="display: flex; align-items: center; gap: 8px; cursor: pointer">
+            <input type="checkbox" id="export-include-settings" name="export_include_settings" />
+            包含本地配置（可能包含 API Key）
+          </label>
+          <div class="storage-alert" id="export-warning" style="display: none">
+            ⚠️ 二次确认：勾选后导出的文件会包含 API Key 等敏感配置。请只保存在自己信任的设备上，不要发送给他人或上传到公开平台。
+          </div>
+          <p class="form-error" id="export-error"></p>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-primary" id="btn-export-copy">📋 复制 JSON</button>
+            <button type="button" class="btn btn-green" id="btn-export-download">⬇ 下载 .json 文件</button>
+          </div>
+          <hr style="border: none; border-top: 1px dashed #e6e1f8; margin: 2px 0" />
+          <p class="muted" style="margin: 0; font-size: 12px" id="backup-info">…</p>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-ghost" id="btn-backup-restore">♻ 恢复最近备份</button>
+            <button type="button" class="btn btn-ghost" id="btn-backup-now">💾 立即备份</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 弹窗：导入学习数据 -->
+    <div class="modal-mask" id="modal-import" aria-hidden="true">
+      <div class="modal modal-sm" role="dialog" aria-modal="true">
+        <div class="modal-head">
+          <div>
+            <div class="modal-title">📥 导入学习数据</div>
+            <div class="modal-sub">从备份文件恢复 · 失败不会清空现有数据</div>
+          </div>
+          <button type="button" class="modal-close" data-close aria-label="关闭">✕</button>
+        </div>
+        <div class="form-grid">
+          <div class="form-item">
+            <label class="form-label" for="import-area">粘贴 JSON 内容</label>
+            <textarea class="form-textarea" id="import-area" name="import_area" rows="5" placeholder="粘贴备份 JSON（代码块包裹也可以）"></textarea>
+          </div>
+          <div class="form-item">
+            <label class="form-label" for="import-file">或选择备份文件（.json）</label>
+            <input class="form-input" type="file" id="import-file" name="import_file" accept=".json,application/json" />
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-ghost" id="btn-import-parse">🔍 解析并预览</button>
+          </div>
+          <div id="import-preview" style="display: none"></div>
+          <p class="form-error" id="import-error"></p>
+          <p class="muted" style="margin: 0; font-size: 11.5px; line-height: 1.7">
+            导入前会自动备份当前数据；导入不会恢复 API Key；解析失败或校验不过时不会改动现有数据。
+          </p>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-ghost" data-close>取消</button>
+            <button type="button" class="btn btn-primary" id="btn-import-run" disabled>确认导入</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+<script src="app.js"></script>
+</body>
+</html>
