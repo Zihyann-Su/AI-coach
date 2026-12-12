@@ -4,3 +4,7 @@
 # 项目规则与需求文档含个人信息，不发布
 AGENTS.md
 个人AI学习教练系统-需求与开发方案-v1.3（数据契约与开发口径补强）(1).docx
+
+# 任何凭据文件都不入库（防止误提交 GitHub 凭据）
+*.git-credentials
+GitHubConfig.git-credentials
