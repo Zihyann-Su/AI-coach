@@ -1788,10 +1788,41 @@ button { font-family: inherit; }
             <div class="mode-name">剪贴板桥接</div>
             <div class="mode-desc">无需 API Key，通过剪贴板桥接即可使用，适合快速上手。</div>
           </div>
-          <p class="muted" style="margin: 10px 0 0; font-size: 12px; line-height: 1.7">API 直连暂不开放：需连续稳定使用满 4 周、任务完成率与错题复习确有改善后，再按「浏览器直连 → 本地静态服务 + 轻量代理 → Serverless」顺序评估，且先做最小连接与 CORS 测试。</p>
-          <div class="aiab-actions">
-            <button type="button" class="btn btn-ghost" data-hint="「测试连接」需要真实 API，本阶段不发起任何网络请求。">🔍 测试连接</button>
-            <button type="button" class="btn btn-primary" data-hint="「切换 API 直连」属于后续阶段：本阶段不保存 Key、不请求外部 API。">🔗 切换 API 直连</button>
+          <p class="muted" style="margin: 10px 0 0; font-size: 12px; line-height: 1.7">API 直连准备中：已实测 DeepSeek 官方接口支持浏览器跨域直连。这里只做 Key 保存与连接测试，不自动生成、不产生费用；自动生成仍按「连续稳定使用满 4 周且指标改善」标准评估后再开放。</p>
+          <div class="row-list" style="margin-top: 12px">
+            <div class="row" style="align-items: flex-start">
+              <div class="row-ico blue">🔑</div>
+              <div class="row-main">
+                <div class="row-title">API Key（只保存在这台设备）</div>
+                <div class="row-sub">导出学习数据默认不含 Key；Key 不会写入代码、日志或仓库</div>
+                <div style="margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap">
+                  <input class="form-input" type="password" id="api-key-input" name="api_key_input" placeholder="sk-..." autocomplete="off" style="flex: 1; min-width: 180px" />
+                  <button type="button" class="btn btn-primary" id="btn-save-key">保存</button>
+                  <button type="button" class="btn btn-ghost" id="btn-clear-key">清除</button>
+                </div>
+                <p class="form-error" id="api-key-error" style="display: none"></p>
+              </div>
+            </div>
+            <div class="row">
+              <div class="row-ico green">🛰️</div>
+              <div class="row-main">
+                <div class="row-title">连接测试</div>
+                <div class="row-sub">只发一次最小请求（max_tokens=1）校验 Key 与网络，失败会给出分类原因，不自动重试</div>
+                <div style="margin-top: 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+                  <button type="button" class="btn btn-green" id="btn-api-test">测试连接</button>
+                  <span class="muted" style="font-size: 12px" id="api-test-result">未测试</span>
+                </div>
+                <div id="api-test-detail" class="modal-tip" style="display: none; margin-top: 8px"></div>
+              </div>
+            </div>
+            <div class="row" style="align-items: flex-start">
+              <div class="row-ico pink">🧠</div>
+              <div class="row-main">
+                <div class="row-title">AI 长期记忆（本地生成）</div>
+                <div class="row-sub">每次「复制计划提示词 / 反馈文本」都会自动携带你的长期学习画像，让 AI 在每次对话里都能“记住”你</div>
+                <div id="ai-memory-preview" class="modal-tip" style="margin-top: 8px; line-height: 1.8"></div>
+              </div>
+            </div>
           </div>
         </div>
 

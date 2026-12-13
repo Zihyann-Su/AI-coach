@@ -170,6 +170,7 @@
     if (typeof d.settings.theme !== 'string' || !THEME_COLORS[d.settings.theme]) d.settings.theme = 'purple';
     if (typeof d.settings.pref_remind !== 'string') d.settings.pref_remind = '20:00';
     if (typeof d.settings.pref_review_day !== 'string') d.settings.pref_review_day = '周日';
+    if (d.settings.api_test_result !== null && typeof d.settings.api_test_result !== 'object') d.settings.api_test_result = null;
     d.tasks = d.tasks.map(fixTask);
     d.mistakes = d.mistakes.map(fixMistake);
     return d;
@@ -611,6 +612,7 @@
     renderReviewSummary();
     renderReviewSide();
     renderReviewNotes();
+    renderApiState();
     renderCalendar();
     renderSettingsPrefs();
   }
@@ -1084,6 +1086,9 @@
     var fbWeek = data.reviews.filter(function (r) { return r.period === 'weekly' && r.date_range === weekRangeLabel(); });
     lines.push(fbWeek.length && fbWeek[fbWeek.length - 1].summary ? fbWeek[fbWeek.length - 1].summary : '（暂无）');
     lines.push('');
+    lines.push('五、长期记忆');
+    buildMemoryLines().forEach(function (l) { lines.push('- ' + l); });
+    lines.push('');
     lines.push('请根据以上进度，以 JSON 格式生成我明天（' + addDays(t, 1).replace(/-/g, '.') + '）的学习任务，放在代码块里输出。');
     lines.push('任务字段：title（必填）、subject、type（new/practice/review/mistake/weekly_review/buffer）、estimated_minutes、priority（high/normal/low）、note。');
     lines.push('参考格式：{"tasks":[{"title":"复习函数单调性","subject":"数学","type":"review","estimated_minutes":45,"priority":"normal","note":""}]}');
@@ -1114,6 +1119,9 @@
     lines.push('- 难度反馈：太难 ' + prDiff.too_hard + ' 次、太简单 ' + prDiff.too_easy + ' 次、时间不够 ' + prDiff.not_enough_time + ' 次');
     var prWeek = data.reviews.filter(function (r) { return r.period === 'weekly' && r.date_range === weekRangeLabel(); });
     lines.push('- 本周复盘笔记：' + (prWeek.length && prWeek[prWeek.length - 1].summary ? prWeek[prWeek.length - 1].summary : '（暂无）'));
+    lines.push('');
+    lines.push('【长期记忆】');
+    buildMemoryLines().forEach(function (l) { lines.push('- ' + l); });
     lines.push('');
     lines.push('【任务 JSON 格式要求】');
     lines.push('1. 只输出 JSON，放在代码块里，不要输出其他说明文字；');
@@ -2225,6 +2233,128 @@
     }
   }
 
+  /* ---------------- 第十一阶段：API 直连准备 + AI 长期记忆 ---------------- */
+  // 汇总长期学习画像：桥接每次复制的提示词/反馈都会带上，让 AI 在无状态对话里也能"记住"用户
+  function buildMemoryLines() {
+    var L = [];
+    var dates = {};
+    var totalMin = 0;
+    var last4 = 0;
+    var cut = addDays(todayStr(), -28);
+    data.study_logs.forEach(function (lg) {
+      dates[lg.date] = 1;
+      totalMin += parseInt(lg.study_minutes, 10) || 0;
+      if (lg.date >= cut) last4 += parseInt(lg.study_minutes, 10) || 0;
+    });
+    L.push('累计学习 ' + Object.keys(dates).length + ' 天，共 ' + (totalMin / 60).toFixed(1) + ' 小时；近 4 周约 ' + (last4 / 60).toFixed(1) + ' 小时');
+    L.push('最长连续打卡 ' + longestStreak() + ' 天');
+    var subjMin = {};
+    data.study_logs.forEach(function (lg) {
+      var tk = data.tasks.filter(function (x) { return x.id === lg.task_id; })[0];
+      var s = (tk && tk.subject) || '未分类';
+      subjMin[s] = (subjMin[s] || 0) + (parseInt(lg.study_minutes, 10) || 0);
+    });
+    var topSubj = Object.keys(subjMin).sort(function (a, b) { return subjMin[b] - subjMin[a]; }).slice(0, 3);
+    if (topSubj.length) {
+      L.push('投入最多的科目：' + topSubj.map(function (s) { return s + ' ' + (subjMin[s] / 60).toFixed(1) + ' 小时'; }).join('、'));
+    }
+    var kpCount = {};
+    data.mistakes.forEach(function (m) {
+      (m.knowledge_points || []).forEach(function (k) { kpCount[k] = (kpCount[k] || 0) + 1; });
+    });
+    var kpTop = Object.keys(kpCount).sort(function (a, b) { return kpCount[b] - kpCount[a]; }).slice(0, 3);
+    if (kpTop.length) {
+      L.push('高频错误知识点：' + kpTop.map(function (k) { return k + '（' + kpCount[k] + ' 次）'; }).join('、'));
+    }
+    var diff = { too_hard: 0, too_easy: 0, not_enough_time: 0 };
+    data.tasks.forEach(function (t2) {
+      if (t2.difficulty_feedback && diff[t2.difficulty_feedback] !== undefined) diff[t2.difficulty_feedback] += 1;
+    });
+    if (diff.too_hard + diff.too_easy + diff.not_enough_time > 0) {
+      L.push('难度反馈累计：太难 ' + diff.too_hard + ' 次、太简单 ' + diff.too_easy + ' 次、时间不够 ' + diff.not_enough_time + ' 次');
+    }
+    if (!L.length) L.push('（还没有足够的学习记录，先完成几天的任务吧）');
+    return L;
+  }
+
+  function renderMemoryPreview() {
+    var box = $('ai-memory-preview');
+    if (!box) return;
+    box.innerHTML = buildMemoryLines().map(escapeHtml).join('<br>');
+  }
+
+  // 错误分类：把 HTTP 状态码翻译成用户能看懂、能自己动手解决的原因
+  function classifyApiError(status) {
+    if (status === 401) return '认证失败（401）：API Key 无效或已过期，请到 DeepSeek 开放平台核对后重新保存。';
+    if (status === 403) return '拒绝访问（403）：Key 无权限或账号被限制，请确认账号余额与状态。';
+    if (status === 404) return '接口或模型不存在（404）：请确认模型名称使用 deepseek-chat。';
+    if (status === 400) return '请求参数错误（400）：与 Key 通常无关，可稍后重试。';
+    if (status === 429) return '请求过于频繁（429）：触发限流，请稍后再试。';
+    return '服务异常（HTTP ' + status + '）：服务端暂时不可用，请稍后再试。';
+  }
+
+  function setApiTestUI(resultText, detailText, kind) {
+    var res = $('api-test-result');
+    if (res) res.textContent = resultText;
+    var detail = $('api-test-detail');
+    if (!detail) return;
+    if (detailText) {
+      detail.textContent = detailText;
+      detail.style.display = 'block';
+      detail.style.color = kind === 'ok' ? '#1ba982' : '#e2607a';
+    } else {
+      detail.textContent = '';
+      detail.style.display = 'none';
+    }
+  }
+
+  // 最小连接验证：发一次 max_tokens=1 的请求（费用约万分之几厘），不生成内容、不自动重试
+  function apiTest() {
+    var key = String(data.settings.api_key || '').trim();
+    var errEl = $('api-key-error');
+    if (!key) {
+      showHint('请先填写并保存 API Key');
+      if (errEl) { errEl.textContent = '请先保存 API Key 再测试。'; errEl.style.display = 'block'; }
+      return;
+    }
+    if (errEl) { errEl.textContent = ''; errEl.style.display = 'none'; }
+    setApiTestUI('测试中…', '', '');
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 15000);
+    fetch('https://api.deepseek.com/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+      body: JSON.stringify({ model: 'deepseek-chat', messages: [{ role: 'user', content: '连接测试，请只回复：ok' }], max_tokens: 1, stream: false }),
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (resp) {
+      clearTimeout(timer);
+      if (resp.ok) {
+        commit(function () { data.settings.api_test_result = { ok: true, code: resp.status, at: nowISO() }; });
+        setApiTestUI('✅ 连接成功', 'Key 有效，DeepSeek API 可用（HTTP ' + resp.status + '）。当前仍是桥接模式，不会自动生成。', 'ok');
+      } else {
+        commit(function () { data.settings.api_test_result = { ok: false, code: resp.status, at: nowISO() }; });
+        setApiTestUI('❌ 连接失败', classifyApiError(resp.status), 'err');
+      }
+    }).catch(function (e) {
+      clearTimeout(timer);
+      commit(function () { data.settings.api_test_result = { ok: false, code: 0, at: nowISO() }; });
+      var aborted = e && e.name === 'AbortError';
+      setApiTestUI('❌ 连接失败', aborted
+        ? '请求超时（15 秒）：网络很慢或接口无响应，请稍后再试。'
+        : '网络层错误：无法访问 api.deepseek.com。请检查网络；若用 file:// 打开本页且失败，可换 Chrome 或改用 https 页面再试。', 'err');
+    });
+  }
+
+  function renderApiState() {
+    renderMemoryPreview();
+    var res = $('api-test-result');
+    if (!res) return;
+    var r = data.settings.api_test_result;
+    if (r && r.ok) res.textContent = '✅ 上次测试通过（' + String(r.at || '').slice(0, 10) + '）';
+    else if (r) res.textContent = '❌ 上次测试失败（' + String(r.at || '').slice(0, 10) + '）';
+    else res.textContent = '未测试';
+  }
+
   /* ---------------- 导航 / 弹窗 / 日期 ---------------- */
   var PAGE_NAMES = ['today', 'plan', 'mistake', 'review', 'mine', 'settings'];
 
@@ -2447,6 +2577,33 @@
     if (reviewDaySel) reviewDaySel.addEventListener('change', function () {
       commit(function () { data.settings.pref_review_day = reviewDaySel.value; });
       showHint('每周复盘日已保存：' + reviewDaySel.value);
+    });
+    var btnApiTest = $('btn-api-test');
+    if (btnApiTest) btnApiTest.addEventListener('click', apiTest);
+    var btnSaveKey = $('btn-save-key');
+    if (btnSaveKey) btnSaveKey.addEventListener('click', function () {
+      var keyInput = $('api-key-input');
+      var errEl = $('api-key-error');
+      var v = keyInput ? keyInput.value.trim() : '';
+      if (!v) {
+        if (errEl) { errEl.textContent = '请输入 API Key；想清除请点「清除」。'; errEl.style.display = 'block'; }
+        return;
+      }
+      commit(function () { data.settings.api_key = v; data.settings.api_test_result = null; });
+      keyInput.value = '';
+      if (errEl) { errEl.textContent = ''; errEl.style.display = 'none'; }
+      renderApiState();
+      showHint('API Key 已保存（仅保存在这台设备的浏览器里，导出数据默认不含）');
+    });
+    var btnClearKey = $('btn-clear-key');
+    if (btnClearKey) btnClearKey.addEventListener('click', function () {
+      commit(function () { data.settings.api_key = ''; data.settings.api_test_result = null; });
+      var keyInput = $('api-key-input');
+      if (keyInput) keyInput.value = '';
+      var errEl = $('api-key-error');
+      if (errEl) { errEl.textContent = ''; errEl.style.display = 'none'; }
+      renderApiState();
+      showHint('API Key 已清除');
     });
 
     var pasteArea = $('paste-area-text');
