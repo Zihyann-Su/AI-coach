@@ -1039,7 +1039,9 @@ button { font-family: inherit; }
         <div class="bridge-row">
           <button type="button" class="btn btn-primary" id="btn-copy-prompt-today">📝 复制计划提示词</button>
           <button type="button" class="btn btn-primary" id="btn-copy-feedback">📤 复制学习反馈文本</button>
+          <button type="button" class="btn btn-green" id="btn-ai-gen">🤖 AI 生成今天任务</button>
           <p class="muted">三步使用：① 复制计划提示词 → 粘贴给 DeepSeek 等任意 AI；② 把 AI 返回的任务 JSON 用「📋 粘贴导入」带回来；③ 完成后「复制学习反馈」给 AI 调整。</p>
+          <p class="muted" id="ai-gate-note" style="font-size: 11px; color: #9aa0b5"></p>
         </div>
 
         <div class="split">
@@ -2330,6 +2332,44 @@ button { font-family: inherit; }
           <div class="modal-actions">
             <button type="button" class="btn btn-ghost" data-close>取消</button>
             <button type="button" class="btn btn-primary" id="btn-import-run" disabled>确认导入</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 弹窗：AI 生成今天任务（达标后开放，生成前预览、确认才导入） -->
+    <div class="modal-mask" id="modal-ai-gen" aria-hidden="true">
+      <div class="modal modal-sm" role="dialog" aria-modal="true">
+        <div class="modal-head">
+          <div>
+            <div class="modal-title">🤖 AI 生成今天任务</div>
+            <div class="modal-sub">直连 DeepSeek 生成后先预览，确认才导入</div>
+          </div>
+          <button type="button" class="modal-close" data-close aria-label="关闭">✕</button>
+        </div>
+        <div id="ai-gen-intro" style="padding: 2px 2px 8px">
+          <div class="modal-tip">将发送你的学习档案与长期记忆给 DeepSeek，一次生成约产生 0.001-0.01 元费用；请先到设置页确认 Key 已保存并通过连接测试。</div>
+          <div class="modal-actions" style="margin-top: 10px">
+            <button type="button" class="btn btn-ghost" data-close>取消</button>
+            <button type="button" class="btn btn-primary" id="btn-ai-gen-start">开始生成</button>
+          </div>
+        </div>
+        <div id="ai-gen-working" style="display: none; padding: 10px 2px">
+          <p class="muted" id="ai-gen-status">正在请求 DeepSeek，一般 10-30 秒，请稍候…</p>
+        </div>
+        <div id="ai-gen-error-box" style="display: none; padding: 6px 2px">
+          <div class="modal-tip" id="ai-gen-error" style="color: #e2607a"></div>
+          <div class="modal-actions" style="margin-top: 10px">
+            <button type="button" class="btn btn-ghost" id="btn-ai-gen-raw">复制原始返回</button>
+            <button type="button" class="btn btn-ghost" id="btn-ai-gen-manual">手动粘贴导入</button>
+            <button type="button" class="btn btn-primary" id="btn-ai-gen-retry">重试</button>
+          </div>
+        </div>
+        <div id="ai-gen-preview-box" style="display: none; padding: 6px 2px">
+          <div class="modal-tip" id="ai-gen-preview"></div>
+          <div class="modal-actions" style="margin-top: 10px">
+            <button type="button" class="btn btn-ghost" data-close>取消</button>
+            <button type="button" class="btn btn-primary" id="btn-ai-gen-import">导入任务</button>
           </div>
         </div>
       </div>

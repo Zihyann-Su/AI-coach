@@ -613,6 +613,7 @@
     renderReviewSide();
     renderReviewNotes();
     renderApiState();
+    renderAiGate();
     renderCalendar();
     renderSettingsPrefs();
   }
@@ -2355,6 +2356,200 @@
     else res.textContent = '未测试';
   }
 
+  /* ---------------- 第十二阶段：AI 自动生成任务（达标后开放） ---------------- */
+  // 达标检测（AGENTS.md 5.5）：连续稳定使用满 4 周 + 学习指标确有改善，全部本地计算
+  function aiGate() {
+    var checks = [];
+    var t = todayStr();
+    var cut28 = addDays(t, -28);
+    var firstDate = '';
+    var dates = {};
+    var totalDays = 0;
+    data.study_logs.forEach(function (lg) {
+      if (lg.date > t) return; // 未来日期不参与统计
+      if (!firstDate || lg.date < firstDate) firstDate = lg.date;
+      if (!dates[lg.date]) { dates[lg.date] = 1; totalDays += 1; }
+    });
+    var daysSinceFirst = firstDate ? Math.round((new Date(t + 'T00:00:00') - new Date(firstDate + 'T00:00:00')) / 86400000) : 0;
+    var week4Ok = daysSinceFirst >= 28 && totalDays >= 20;
+    checks.push({
+      label: '连续稳定使用满 4 周',
+      done: week4Ok,
+      detail: firstDate ? ('首次学习 ' + firstDate + '（距今 ' + daysSinceFirst + ' 天），累计学习 ' + totalDays + ' 天') : '还没有学习记录'
+    });
+    var cut14 = addDays(t, -14);
+    var rate = function (from, to) {
+      var done = 0; var total = 0;
+      data.tasks.forEach(function (x) {
+        if (x.date >= from && x.date < to && x.status !== 'skipped') { total += 1; if (x.status === 'completed') done += 1; }
+      });
+      return total ? Math.round(done * 100 / total) : null;
+    };
+    var rRecent = rate(cut14, addDays(t, 1));
+    var rPrev = rate(cut28, cut14);
+    var mistRecent = 0; var mistPrev = 0;
+    data.mistakes.forEach(function (m) {
+      (m.review_history || []).forEach(function (h) {
+        if (h.date >= cut14 && h.date <= t) mistRecent += 1;
+        else if (h.date >= cut28 && h.date < cut14) mistPrev += 1;
+      });
+    });
+    var rev = function (from, to) {
+      var n = 0;
+      data.reviews.forEach(function (r) {
+        if (r.period !== 'weekly') return;
+        var d = localDateOfISO(r.created_at || '');
+        if (d >= from && d < to) n += 1;
+      });
+      return n;
+    };
+    var improved = false;
+    var detail = '';
+    if (rRecent !== null && rPrev !== null) {
+      if (rRecent >= rPrev) { improved = true; detail = '近两周任务完成率 ' + rRecent + '% ≥ 前两周 ' + rPrev + '%'; }
+      else detail = '近两周任务完成率 ' + rRecent + '% < 前两周 ' + rPrev + '%';
+    } else if (rRecent !== null) {
+      improved = true; detail = '近两周任务完成率 ' + rRecent + '%（早期无对比数据，按改善计）';
+    } else {
+      detail = '近两周没有可统计的完成任务';
+    }
+    if (!improved && mistRecent > mistPrev) { improved = true; detail = '近两周错题复习 ' + mistRecent + ' 次，多于前两周 ' + mistPrev + ' 次'; }
+    if (!improved && rev(cut14, addDays(t, 1)) > rev(cut28, cut14)) { improved = true; detail = '近两周复盘笔记 ' + rev(cut14, addDays(t, 1)) + ' 篇，多于前两周 ' + rev(cut28, cut14) + ' 篇'; }
+    checks.push({ label: '学习指标确有改善', done: improved, detail: detail });
+    return { ready: checks.every(function (c) { return c.done; }), checks: checks };
+  }
+
+  function renderAiGate() {
+    var btn = $('btn-ai-gen');
+    var note = $('ai-gate-note');
+    if (!btn || !note) return;
+    var g = aiGate();
+    if (g.ready) {
+      note.textContent = '✅ 已满足 4 周稳定使用标准，可一键生成今天任务';
+    } else {
+      note.textContent = '🔒 AI 生成暂未开放（AGENTS.md 5.5 达标门槛）：' + g.checks.filter(function (c) { return !c.done; }).map(function (c) { return c.label + '（' + c.detail + '）'; }).join('；');
+    }
+  }
+
+  var aiGenBusy = false;
+  var aiGenLastRaw = '';
+  var aiGenLastTasks = null;
+
+  function aiGenShow(section) {
+    ['ai-gen-intro', 'ai-gen-working', 'ai-gen-error-box', 'ai-gen-preview-box'].forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      el.style.display = id === section ? (id === 'ai-gen-intro' ? '' : 'block') : 'none';
+    });
+  }
+
+  function openAiGenModal() {
+    var g = aiGate();
+    var intro = $('ai-gen-intro');
+    var startBtn = $('btn-ai-gen-start');
+    if (!g.ready) {
+      if (intro) {
+        intro.innerHTML = '<div class="modal-tip">🔒 暂未达标，不能自动生成。达标要求（AGENTS.md 5.5）：' + g.checks.map(function (c) {
+          return '<br>- ' + escapeHtml(c.label) + '：' + (c.done ? '✅ 已达标' : '❌ ' + escapeHtml(c.detail));
+        }).join('') + '</div>';
+      }
+      if (startBtn) startBtn.style.display = 'none';
+    } else {
+      if (intro) {
+        intro.innerHTML = '<div class="modal-tip">将发送你的学习档案与长期记忆给 DeepSeek，一次生成约产生 0.001-0.01 元费用；请先到设置页确认 Key 已保存并通过连接测试。</div>';
+      }
+      if (startBtn) startBtn.style.display = '';
+    }
+    aiGenShow('ai-gen-intro');
+    openModal('modal-ai-gen');
+    if (g.ready && !String(data.settings.api_key || '').trim()) showHint('还没保存 API Key：先去设置页保存');
+  }
+
+  function aiGenFail(msg) {
+    var err = $('ai-gen-error');
+    if (err) err.textContent = msg;
+    aiGenShow('ai-gen-error-box');
+  }
+
+  // 直连生成：只重试 429（限流）两次指数退避，其他错误立即分类显示；生成期间禁用按钮防重复扣费
+  function aiGenerate() {
+    var key = String(data.settings.api_key || '').trim();
+    if (!key) { showHint('请先到设置页保存 API Key'); return; }
+    if (aiGenBusy) return;
+    aiGenBusy = true;
+    aiGenLastRaw = '';
+    aiGenLastTasks = null;
+    var startBtn = $('btn-ai-gen-start');
+    if (startBtn) startBtn.disabled = true;
+    aiGenShow('ai-gen-working');
+    var statusEl = $('ai-gen-status');
+    if (statusEl) statusEl.textContent = '正在请求 DeepSeek，一般 10-30 秒，请稍候…';
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 30000);
+    function attempt(tryNo) {
+      fetch('https://api.deepseek.com/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+        body: JSON.stringify({
+          model: 'deepseek-chat',
+          messages: [{ role: 'user', content: buildPromptText() }],
+          max_tokens: 2000,
+          stream: false
+        }),
+        signal: ctrl ? ctrl.signal : undefined
+      }).then(function (resp) {
+        if (resp.status === 429 && tryNo < 3) {
+          if (statusEl) statusEl.textContent = '触发限流（429），第 ' + tryNo + ' 次重试中…';
+          setTimeout(function () { attempt(tryNo + 1); }, tryNo === 1 ? 1500 : 3000);
+          return;
+        }
+        return resp.json().then(function (body) { return { resp: resp, body: body }; }).catch(function () { return { resp: resp, body: null }; });
+      }).then(function (r) {
+        if (!r) return; // 限流重试分支
+        clearTimeout(timer);
+        aiGenBusy = false;
+        if (startBtn) startBtn.disabled = false;
+        if (!r.resp.ok) {
+          var msg = classifyApiError(r.resp.status);
+          if (r.body && r.body.error && r.body.error.message) msg += '（' + r.body.error.message + '）';
+          aiGenFail(msg);
+          return;
+        }
+        var content = r.body && r.body.choices && r.body.choices[0] && r.body.choices[0].message ? r.body.choices[0].message.content : '';
+        aiGenLastRaw = String(content || '');
+        // AI 生成要求 JSON 输出（提示词里已约定格式），这里用严格解析：
+        // 自然语言返回不硬凑任务，走「复制原始返回 / 手动粘贴导入 / 重试」三出口
+        var parsed = parseJsonCandidates(aiGenLastRaw);
+        if (!parsed.ok) {
+          aiGenFail('生成成功，但返回内容不是 JSON 任务列表，无法解析：' + parsed.reason);
+          return;
+        }
+        var tasks = tasksFromJson(parsed.value);
+        if (!tasks || !tasks.length) {
+          aiGenFail('生成成功，但返回内容里没有可用的任务。');
+          return;
+        }
+        aiGenLastTasks = tasks;
+        var preview = $('ai-gen-preview');
+        if (preview) {
+          preview.innerHTML = '生成成功，解析出 <b>' + aiGenLastTasks.length + '</b> 个任务：<br>' + aiGenLastTasks.map(function (x) {
+            return '- ' + escapeHtml(x.title) + '（' + escapeHtml(x.subject || '未分类') + ' · ' + (x.estimated_minutes || 30) + ' 分钟）';
+          }).join('<br>');
+        }
+        var importBtn = $('btn-ai-gen-import');
+        if (importBtn) importBtn.textContent = '导入这 ' + aiGenLastTasks.length + ' 个任务';
+        aiGenShow('ai-gen-preview-box');
+      }).catch(function (e) {
+        clearTimeout(timer);
+        aiGenBusy = false;
+        if (startBtn) startBtn.disabled = false;
+        var aborted = e && e.name === 'AbortError';
+        aiGenFail(aborted ? '请求超时（30 秒）：网络很慢或接口无响应，请稍后重试。' : '网络层错误：无法访问 api.deepseek.com，请检查网络后重试。');
+      });
+    }
+    attempt(1);
+  }
+
   /* ---------------- 导航 / 弹窗 / 日期 ---------------- */
   var PAGE_NAMES = ['today', 'plan', 'mistake', 'review', 'mine', 'settings'];
 
@@ -2604,6 +2799,39 @@
       if (errEl) { errEl.textContent = ''; errEl.style.display = 'none'; }
       renderApiState();
       showHint('API Key 已清除');
+    });
+    var btnAiGen = $('btn-ai-gen');
+    if (btnAiGen) btnAiGen.addEventListener('click', openAiGenModal);
+    var btnAiGenStart = $('btn-ai-gen-start');
+    if (btnAiGenStart) btnAiGenStart.addEventListener('click', aiGenerate);
+    var btnAiGenRetry = $('btn-ai-gen-retry');
+    if (btnAiGenRetry) btnAiGenRetry.addEventListener('click', aiGenerate);
+    var btnAiGenRaw = $('btn-ai-gen-raw');
+    if (btnAiGenRaw) btnAiGenRaw.addEventListener('click', function () {
+      if (!aiGenLastRaw) { showHint('没有原始返回内容'); return; }
+      copyText(aiGenLastRaw);
+    });
+    var btnAiGenManual = $('btn-ai-gen-manual');
+    if (btnAiGenManual) btnAiGenManual.addEventListener('click', function () {
+      closeModals();
+      openPasteModal();
+    });
+    var btnAiGenImport = $('btn-ai-gen-import');
+    if (btnAiGenImport) btnAiGenImport.addEventListener('click', function () {
+      if (!aiGenLastTasks || !aiGenLastTasks.length) return;
+      var cnt = aiGenLastTasks.length;
+      if (commit(function () {
+        aiGenLastTasks.forEach(function (x) {
+          data.tasks.push(fixTask({
+            title: x.title, subject: x.subject, type: x.type,
+            date: todayStr(), estimated_minutes: x.estimated_minutes,
+            priority: x.priority, note: x.note
+          }));
+        });
+      })) {
+        closeModals();
+        showHint('已导入 ' + cnt + ' 个 AI 生成的任务');
+      }
     });
 
     var pasteArea = $('paste-area-text');
