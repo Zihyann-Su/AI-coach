@@ -827,6 +827,8 @@ button { font-family: inherit; }
   border: none; border-radius: 999px; padding: 6px 11px; font-size: 11.5px;
   background: #f3f0ff; color: #6d5ef0; cursor: pointer; font-family: inherit;
 }
+.fb-chip.active { background: #6d5ef0; color: #fff; }
+.bridge-steps { display: grid; gap: 6px; background: #f8f6ff; border-radius: 14px; padding: 10px 14px; margin-top: 12px; font-size: 12px; color: #5d6278; }
 .copy-card {
   display: flex; align-items: center; gap: 12px; border-radius: 18px; padding: 14px;
   background: linear-gradient(135deg, #f3efff, #e9f3ff); box-shadow: var(--shadow);
@@ -1035,8 +1037,9 @@ button { font-family: inherit; }
 
         <!-- 剪贴板桥接入口：不联网、不存 Key，靠复制粘贴与 AI 工具协作 -->
         <div class="bridge-row">
+          <button type="button" class="btn btn-primary" id="btn-copy-prompt-today">📝 复制计划提示词</button>
           <button type="button" class="btn btn-primary" id="btn-copy-feedback">📤 复制学习反馈文本</button>
-          <p class="muted">把学习进度复制给任意 AI 对话工具，让它生成明天的新任务；再把 AI 的回复用「📋 粘贴导入」带回来。</p>
+          <p class="muted">三步使用：① 复制计划提示词 → 粘贴给 DeepSeek 等任意 AI；② 把 AI 返回的任务 JSON 用「📋 粘贴导入」带回来；③ 完成后「复制学习反馈」给 AI 调整。</p>
         </div>
 
         <div class="split">
@@ -1601,6 +1604,16 @@ button { font-family: inherit; }
               </div>
               <div class="rec-line" id="review-rec-line"></div>
               <p class="muted" style="margin: 6px 0 0; font-size: 11px" id="review-rec-note">…</p>
+              <div style="margin-top: 14px">
+                <label class="form-label" for="review-note-text">✍️ 本周复盘笔记</label>
+                <textarea class="form-textarea" id="review-note-text" name="review_note" rows="4" placeholder="这一周学了什么？哪里做得好，哪里要改进？写下来，下周更高效。"></textarea>
+                <p class="form-error" id="review-note-error"></p>
+                <div style="display: flex; justify-content: flex-end; margin-top: 8px">
+                  <button type="button" class="btn btn-primary" id="btn-save-review">保存复盘笔记</button>
+                </div>
+                <p class="muted" style="margin: 14px 0 4px; font-size: 11px">历史复盘</p>
+                <div id="review-note-list"></div>
+              </div>
             </div>
           </aside>
         </div>
@@ -1940,6 +1953,13 @@ button { font-family: inherit; }
       <button type="button" class="modal-close" data-close aria-label="关闭">✕</button>
     </div>
 
+    <!-- 三步用法：零基础用户也能照着做 -->
+    <div class="bridge-steps">
+      <div>① 点右下「📝 复制计划提示词」，粘贴到 DeepSeek 或任意 AI 对话工具，让它生成任务</div>
+      <div>② 把 AI 返回的 JSON <b>粘贴到左侧输入框</b> → 点「✨ 智能解析」</div>
+      <div>③ 检查无误后点「📋 确认导入」，任务就会出现在「今日」页</div>
+    </div>
+
     <div class="modal-grid">
       <div class="paste-panel">
         <div class="panel-head">
@@ -1982,14 +2002,21 @@ button { font-family: inherit; }
     </div>
 
     <div class="feedback-row">
+      <div class="copy-card">
+        <div>
+          <b>📝 复制计划提示词</b>
+          <p class="muted" style="margin: 2px 0 0">已自动填入你的学习档案和本周数据，直接粘贴给 AI 即可</p>
+        </div>
+        <button type="button" class="btn btn-primary" id="btn-copy-prompt">复制</button>
+      </div>
       <div class="fb-card">
-        <b>任务完成后，你的反馈对我很重要</b>
-        <p class="muted" style="margin: 2px 0 8px">把整体学习进度反馈给 AI，帮助它更好地定制下一份计划</p>
+        <b>打卡时别忘了选择难度反馈</b>
+        <p class="muted" style="margin: 2px 0 8px">在「完成打卡」弹窗里选 😣太难 / 🙂合适 / 😌太简单 / ⏳时间不够，AI 就能根据你的反馈调整下一份计划</p>
         <div class="fb-chips">
-          <button type="button" class="fb-chip" data-hint="单题难度反馈将在错题复习阶段接入；本阶段先用「复制反馈文本」把整体进度反馈给 AI。">😣 太难</button>
-          <button type="button" class="fb-chip" data-hint="单题难度反馈将在错题复习阶段接入；本阶段先用「复制反馈文本」把整体进度反馈给 AI。">🙂 合适</button>
-          <button type="button" class="fb-chip" data-hint="单题难度反馈将在错题复习阶段接入；本阶段先用「复制反馈文本」把整体进度反馈给 AI。">😌 太简单</button>
-          <button type="button" class="fb-chip" data-hint="单题难度反馈将在错题复习阶段接入；本阶段先用「复制反馈文本」把整体进度反馈给 AI。">⏳ 时间不够</button>
+          <button type="button" class="fb-chip" data-hint="难度反馈在「完成打卡」弹窗里选择，会自动汇总进「复制反馈文本」。">😣 太难</button>
+          <button type="button" class="fb-chip" data-hint="难度反馈在「完成打卡」弹窗里选择，会自动汇总进「复制反馈文本」。">🙂 合适</button>
+          <button type="button" class="fb-chip" data-hint="难度反馈在「完成打卡」弹窗里选择，会自动汇总进「复制反馈文本」。">😌 太简单</button>
+          <button type="button" class="fb-chip" data-hint="难度反馈在「完成打卡」弹窗里选择，会自动汇总进「复制反馈文本」。">⏳ 时间不够</button>
         </div>
       </div>
       <div class="copy-card">
@@ -2089,6 +2116,15 @@ button { font-family: inherit; }
       <div class="form-item">
         <label class="form-label" for="f-log-note">今日感受（选填）</label>
         <textarea class="form-textarea" id="f-log-note" maxlength="200" placeholder="例如：函数单调性还是有点绕，明天再过一遍"></textarea>
+      </div>
+      <div class="form-item">
+        <label class="form-label">难度反馈（选填，会汇总给 AI）</label>
+        <div class="fb-chips" style="margin-top: 4px">
+          <button type="button" class="fb-chip" id="diff-hard" data-diff="too_hard">😣 太难</button>
+          <button type="button" class="fb-chip" id="diff-just" data-diff="just_right">🙂 合适</button>
+          <button type="button" class="fb-chip" id="diff-easy" data-diff="too_easy">😌 太简单</button>
+          <button type="button" class="fb-chip" id="diff-time" data-diff="not_enough_time">⏳ 时间不够</button>
+        </div>
       </div>
       <p class="form-error" id="f-log-error"></p>
     </div>

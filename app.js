@@ -175,6 +175,24 @@
     return d;
   }
 
+  // 迁移：把早期版本「分钟记在任务上」的数据补成学习日志，保证与 v1.3 汇总口径一致（幂等）
+  function migrateStudyLogs() {
+    var t = todayStr();
+    data.tasks.forEach(function (task) {
+      if (!(task.actual_minutes > 0)) return;
+      var has = data.study_logs.some(function (l) { return l.task_id === task.id; });
+      if (has) return;
+      data.study_logs.push({
+        id: 'mig-' + task.id,
+        date: localDateOfISO(task.updated_at) || t,
+        task_id: task.id,
+        study_minutes: task.actual_minutes,
+        completed: true,
+        note: '历史打卡迁移'
+      });
+    });
+  }
+
   function showStorageAlert(msg) {
     var host = $('today-alerts');
     if (!host) {
@@ -235,6 +253,7 @@
     }
 
     data = normalize(parsed);
+    migrateStudyLogs();
   }
 
   function persist(silent) {
@@ -591,6 +610,7 @@
     renderReviewWeek();
     renderReviewSummary();
     renderReviewSide();
+    renderReviewNotes();
     renderCalendar();
     renderSettingsPrefs();
   }
@@ -639,6 +659,8 @@
       if (!window.confirm('确定删除任务「' + t.title + '」吗？删除后无法恢复。')) return;
       if (commit(function () {
         data.tasks = data.tasks.filter(function (x) { return x.id !== id; });
+        // 任务删除时一并删除它的学习日志，避免历史日志虚增统计
+        data.study_logs = data.study_logs.filter(function (l) { return l.task_id !== id; });
       })) {
         showHint('已删除任务');
       }
@@ -719,12 +741,19 @@
   }
 
   /* ---------------- 打卡表单 ---------------- */
+  // 打卡弹窗的难度反馈选择：点击 chip 记录选择，保存打卡时写入任务（v1.3 difficulty_feedback 字段）
+  var logDiff = '';
+  var DIFF_IDS = ['diff-hard', 'diff-just', 'diff-easy', 'diff-time'];
+
   function openLogModal(t) {
     logTaskId = t.id;
     setText('log-task-name', t.title + ' · 预计 ' + t.estimated_minutes + ' 分钟');
     $('f-actual').value = t.actual_minutes || t.estimated_minutes;
     $('f-log-note').value = '';
     $('f-log-error').textContent = '';
+    // 每次打开弹窗重置难度选择，避免上次的选择被误存到这次打卡
+    logDiff = '';
+    DIFF_IDS.forEach(function (id) { var x = $(id); if (x) x.classList.remove('active'); });
     openModal('modal-log');
     setTimeout(function () {
       var el = $('f-actual');
@@ -745,9 +774,20 @@
     var note = $('f-log-note').value.trim();
     var ok = commit(function () {
       t.status = 'completed';
-      t.actual_minutes = minutes;
       if (note) t.note = (t.note ? t.note + '；' : '') + note;
       t.updated_at = nowISO();
+      // 选了难度才覆盖，没选保持上次的反馈，避免重复打卡时误清空
+      if (logDiff) t.difficulty_feedback = logDiff;
+      // 每次打卡写一条学习日志，任务时长 = 该任务全部日志之和（v1.3 §8.5 汇总口径）
+      data.study_logs.push({
+        id: nowISO() + '-' + t.id,
+        date: todayStr(),
+        task_id: t.id,
+        study_minutes: minutes,
+        completed: true,
+        note: note
+      });
+      t.actual_minutes = data.study_logs.filter(function (l) { return l.task_id === t.id; }).reduce(function (s, l) { return s + (l.study_minutes || 0); }, 0);
     });
 
     if (!ok) {
@@ -1033,10 +1073,54 @@
     lines.push('- 连续打卡 ' + streakInfo().days + ' 天');
     lines.push('- 本周任务完成率 ' + weekRate() + '%');
     lines.push('- 本周已学 ' + (weekStudyMinutes() / 60).toFixed(1) + ' 小时');
+    lines.push('- 错题本共 ' + data.mistakes.length + ' 道，其中待复习 ' + data.mistakes.filter(isMistakeDue).length + ' 道');
+    var fbDiff = { too_hard: 0, too_easy: 0, not_enough_time: 0 };
+    data.tasks.forEach(function (t2) {
+      if (t2.difficulty_feedback && fbDiff[t2.difficulty_feedback] !== undefined) fbDiff[t2.difficulty_feedback] += 1;
+    });
+    lines.push('- 难度反馈：太难 ' + fbDiff.too_hard + ' 次、太简单 ' + fbDiff.too_easy + ' 次、时间不够 ' + fbDiff.not_enough_time + ' 次');
+    lines.push('');
+    lines.push('四、本周复盘笔记');
+    var fbWeek = data.reviews.filter(function (r) { return r.period === 'weekly' && r.date_range === weekRangeLabel(); });
+    lines.push(fbWeek.length && fbWeek[fbWeek.length - 1].summary ? fbWeek[fbWeek.length - 1].summary : '（暂无）');
     lines.push('');
     lines.push('请根据以上进度，以 JSON 格式生成我明天（' + addDays(t, 1).replace(/-/g, '.') + '）的学习任务，放在代码块里输出。');
     lines.push('任务字段：title（必填）、subject、type（new/practice/review/mistake/weekly_review/buffer）、estimated_minutes、priority（high/normal/low）、note。');
     lines.push('参考格式：{"tasks":[{"title":"复习函数单调性","subject":"数学","type":"review","estimated_minutes":45,"priority":"normal","note":""}]}');
+    return lines.join('\n');
+  }
+
+  // 生成一段「制定计划」提示词：把学习档案和本周数据填进模板，复制后粘贴给任意 AI 工具
+  // 页面仍然不联网、不存 Key——真正发请求的是用户在自己打开的 AI 工具里完成
+  function buildPromptText() {
+    var p = data.profile;
+    var hours = (p.daily_available_minutes || 270) / 60;
+    var lines = [];
+    lines.push('你现在是我的 AI 学习教练。请根据我的情况制定学习计划，并严格按下面的 JSON 格式输出，方便我导入学习软件。');
+    lines.push('');
+    lines.push('【我的档案】');
+    lines.push('- 学习目标：' + (p.goal || '（未填写）') + (p.target_year ? '（' + p.target_year + ' 年）' : ''));
+    lines.push('- 每天可用学习时间：' + hours + ' 小时，每周学习 ' + (p.weekly_study_days || 7) + ' 天');
+    lines.push('');
+    lines.push('【本周学习情况】');
+    lines.push('- 任务完成率：' + weekRate() + '%');
+    lines.push('- 已学时长：' + (weekStudyMinutes() / 60).toFixed(1) + ' 小时');
+    lines.push('- 连续打卡：' + streakInfo().days + ' 天');
+    lines.push('- 错题本：共 ' + data.mistakes.length + ' 道，其中待复习 ' + data.mistakes.filter(isMistakeDue).length + ' 道');
+    var prDiff = { too_hard: 0, too_easy: 0, not_enough_time: 0 };
+    data.tasks.forEach(function (t2) {
+      if (t2.difficulty_feedback && prDiff[t2.difficulty_feedback] !== undefined) prDiff[t2.difficulty_feedback] += 1;
+    });
+    lines.push('- 难度反馈：太难 ' + prDiff.too_hard + ' 次、太简单 ' + prDiff.too_easy + ' 次、时间不够 ' + prDiff.not_enough_time + ' 次');
+    var prWeek = data.reviews.filter(function (r) { return r.period === 'weekly' && r.date_range === weekRangeLabel(); });
+    lines.push('- 本周复盘笔记：' + (prWeek.length && prWeek[prWeek.length - 1].summary ? prWeek[prWeek.length - 1].summary : '（暂无）'));
+    lines.push('');
+    lines.push('【任务 JSON 格式要求】');
+    lines.push('1. 只输出 JSON，放在代码块里，不要输出其他说明文字；');
+    lines.push('2. 格式：{"tasks":[{"title":"任务标题","subject":"科目","type":"practice","estimated_minutes":45,"priority":"normal","note":"完成标准"}]}');
+    lines.push('3. type 取值：new（新课）/ practice（练习）/ review（复习）/ mistake（错题）/ weekly_review（周复盘）/ buffer（机动）');
+    lines.push('4. priority 取值：high / normal / low');
+    lines.push('5. 任务 4-6 个，总时长不超过 ' + hours + ' 小时，每个任务都要写清可检验的完成标准。');
     return lines.join('\n');
   }
 
@@ -1600,6 +1684,69 @@
     return best;
   }
 
+  /* ---------------- 复盘笔记（v1.3 §8.6 reviews 落盘） ---------------- */
+  function weekRangeLabel() {
+    var b = weekBounds();
+    var s = dateFromStr(b.start);
+    var e = dateFromStr(b.end);
+    return (s.getMonth() + 1) + '月' + s.getDate() + '日 - ' + (e.getMonth() + 1) + '月' + e.getDate() + '日';
+  }
+
+  function renderReviewNotes() {
+    var range = weekRangeLabel();
+    var list = data.reviews.filter(function (r) { return r.period === 'weekly'; });
+    list.sort(function (a, b) { return (b.created_at || '') < (a.created_at || '') ? -1 : 1; });
+    var current = list.filter(function (r) { return r.date_range === range; })[0];
+    var ta = $('review-note-text');
+    if (ta) ta.value = current ? current.summary : '';
+    var host = $('review-note-list');
+    if (host) {
+      if (!list.length) {
+        host.innerHTML = '<p class="muted" style="margin:0;font-size:12px">还没有复盘记录，保存本周笔记后会显示在这里。</p>';
+      } else {
+        host.innerHTML = list.slice(0, 5).map(function (r) {
+          var d = r.created_at ? localDateOfISO(r.created_at) : '';
+          return '<div style="padding:10px 12px;border:1px solid #f3f0fb;border-radius:12px;margin-bottom:8px;background:#fcfbff">' +
+            '<div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:4px"><b style="font-size:12px;color:#3f4459">' + escapeHtml(r.date_range || '') + '</b><span class="muted">' + (d ? d.slice(5) : '') + '</span></div>' +
+            '<p class="muted" style="margin:0;font-size:12px;line-height:1.7">' + escapeHtml(r.summary || '') + '</p></div>';
+        }).join('');
+      }
+    }
+  }
+
+  function saveReviewNote() {
+    var ta = $('review-note-text');
+    var val = ta ? String(ta.value || '').trim() : '';
+    var err = $('review-note-error');
+    if (!val) {
+      if (err) err.textContent = '请先写一点复盘内容。';
+      return;
+    }
+    if (val.length > 500) {
+      if (err) err.textContent = '复盘最多 500 个字。';
+      return;
+    }
+    if (err) err.textContent = '';
+    var range = weekRangeLabel();
+    var ok = commit(function () {
+      var found = null;
+      for (var i = 0; i < data.reviews.length; i++) {
+        if (data.reviews[i].period === 'weekly' && data.reviews[i].date_range === range) { found = data.reviews[i]; break; }
+      }
+      if (found) {
+        found.summary = val;
+        found.created_at = nowISO();
+      } else {
+        data.reviews.push({ id: nowISO(), period: 'weekly', date_range: range, summary: val, created_at: nowISO() });
+      }
+    });
+    if (!ok) {
+      if (err) err.textContent = '保存失败：本地存储不可用，请检查浏览器设置。';
+      return;
+    }
+    showHint('本周复盘已保存');
+  }
+
   function renderReviewWeek() {
     var b = weekBounds();
     var weekTasks = data.tasks.filter(function (t) {
@@ -2005,6 +2152,7 @@
     var ok = commit(function () {
       data = pendingImport;
       pendingImport = null;
+      migrateStudyLogs(); // 老版本备份里时长记在任务上，导入后补齐学习日志
     });
     if (!ok) return;
     closeModals();
@@ -2019,7 +2167,7 @@
     var err = $('export-error');
     if (err) err.textContent = '';
     var stats = $('export-stats');
-    if (stats) stats.textContent = '任务 ' + data.tasks.length + ' 个 · 错题 ' + data.mistakes.length + ' 道 · 复习记录 ' + countReviews() + ' 次';
+    if (stats) stats.textContent = '任务 ' + data.tasks.length + ' 个 · 错题 ' + data.mistakes.length + ' 道 · 复习记录 ' + countReviews() + ' 次 · 学习日志 ' + data.study_logs.length + ' 条 · 复盘笔记 ' + data.reviews.length + ' 篇';
     renderBackupInfo();
     openModal('modal-data');
   }
@@ -2218,6 +2366,8 @@
 
     var saveLogBtn = $('btn-save-log');
     if (saveLogBtn) saveLogBtn.addEventListener('click', saveLog);
+    var saveReviewBtn = $('btn-save-review');
+    if (saveReviewBtn) saveReviewBtn.addEventListener('click', saveReviewNote);
 
     var saveProfileBtn = $('btn-save-profile');
     if (saveProfileBtn) saveProfileBtn.addEventListener('click', saveProfile);
@@ -2240,6 +2390,21 @@
 
     var copyFeedbackModalBtn = $('btn-copy-feedback-modal');
     if (copyFeedbackModalBtn) copyFeedbackModalBtn.addEventListener('click', function () { copyText(buildFeedbackText()); });
+    var copyPromptBtn = $('btn-copy-prompt');
+    if (copyPromptBtn) copyPromptBtn.addEventListener('click', function () { copyText(buildPromptText()); });
+    var copyPromptTodayBtn = $('btn-copy-prompt-today');
+    if (copyPromptTodayBtn) copyPromptTodayBtn.addEventListener('click', function () { copyText(buildPromptText()); });
+
+    // 打卡弹窗的难度反馈 chips：点选只改样式和 logDiff，真正的写入在保存打卡时做
+    DIFF_IDS.forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      el.addEventListener('click', function () {
+        logDiff = el.getAttribute('data-diff') || '';
+        DIFF_IDS.forEach(function (i2) { var x = $(i2); if (x) x.classList.remove('active'); });
+        el.classList.add('active');
+      });
+    });
     var exportCopyBtn = $('btn-export-copy');
     if (exportCopyBtn) exportCopyBtn.addEventListener('click', copyExport);
     var exportDlBtn = $('btn-export-download');
